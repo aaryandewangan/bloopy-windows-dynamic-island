@@ -1,0 +1,703 @@
+/*
+ * Dynamic Island shell: compact pill, expanded frame, navigation rail and
+ * header. Panel content lives in `panels.css`.
+ *
+ * The window is 72x46 logical px as mini Bloop (flush with the top edge of the
+ * screen), stretches to fit the compact pill or game HUD, and is 740x490 in
+ * expanded mode (see src-tauri/src/core/config.rs). The stage has no top
+ * padding; the side/bottom padding gives shadows room and the pill fills the
+ * rest.
+ */
+
+.island-stage {
+  width: 100%;
+  height: 100%;
+  /* No top padding: the island hangs flush from the top edge of the screen. */
+  padding: 0 var(--island-padding) var(--island-padding);
+}
+
+/* Faithful in-browser preview: the stage mimics the real window sizes. */
+html.is-mock .island-stage {
+  width: calc(var(--compact-pill-width, 244px) + 20px);
+  height: calc(var(--compact-pill-height, 56px) + 10px);
+  transition:
+    width 190ms var(--ease-out),
+    height 190ms var(--ease-out);
+}
+
+html.is-mock .island-stage:has(.island[data-expanded="true"]) {
+  width: 740px;
+  height: 490px;
+}
+
+.island {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--island-radius-compact);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  isolation: isolate;
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-radius 200ms var(--ease-out),
+    border-color 140ms ease;
+}
+
+.island[data-expanded="true"] {
+  border-radius: var(--island-radius-expanded);
+  cursor: default;
+}
+
+/* Locked compact pill: body clicks are ignored, the padlock still unlocks. */
+.island[data-locked="true"] {
+  cursor: default;
+}
+
+.island[data-locked="true"]:not([data-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.07));
+}
+
+.island:focus-visible {
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Surface background lives on its own layer so the "Island transparency"
+ * setting can fade it without fading the text and controls above it. */
+.island__bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--bg);
+  opacity: var(--island-opacity, 1);
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+/* Soft specular sheen along the top edge, so the pill reads as a solid object
+ * rather than a flat rectangle. */
+.island__surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.06) 0%,
+      rgba(255, 255, 255, 0.014) 34%,
+      rgba(255, 255, 255, 0) 100%
+    ),
+    radial-gradient(
+      520px 260px at 82% -12%,
+      color-mix(in srgb, var(--accent) 8%, transparent) 0%,
+      transparent 70%
+    );
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+/* Faint accent halo behind the character while expanded. */
+.island::before {
+  content: "";
+  position: absolute;
+  left: -54px;
+  top: -58px;
+  width: 240px;
+  height: 240px;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--accent) 17%, transparent) 0%,
+    transparent 66%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease 80ms;
+}
+
+.island[data-expanded="true"]::before {
+  opacity: 1;
+}
+
+/* --- Compact layer ------------------------------------------------------- */
+
+.island__compact {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  transition:
+    opacity 170ms ease 60ms,
+    transform 220ms var(--ease-out) 50ms;
+}
+
+.island[data-expanded="true"] .island__compact {
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+  transition:
+    opacity 80ms ease,
+    transform 80ms ease;
+}
+
+.compact__blob {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.compact__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.compact__title {
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compact__sub {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Date / time / weather column. Fixed width so the text block and the meta
+ * column never fight over space when a title is long. */
+.compact__meta {
+  flex: none;
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding-left: 7px;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.compact__meta-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  height: 15px;
+  min-width: 0;
+}
+
+.compact__time {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.compact__weather {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.compact__weather svg {
+  flex: none;
+}
+
+.compact__meta-top > :only-child {
+  margin-left: auto;
+}
+
+.compact__meta-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 11px;
+  min-width: 0;
+}
+
+.compact__date,
+.compact__cond {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.compact__privacy {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.compact__privacy-icon {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--green-soft);
+  color: var(--green-bright);
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.28);
+}
+
+.compact__privacy-icon svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* --- Compact activity indicator ------------------------------------------ */
+
+.indicator {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 18px;
+}
+
+.indicator--dot {
+  position: relative;
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transition: opacity 240ms ease;
+}
+
+.indicator--dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  opacity: 0;
+  animation: indicator-ping 2.8s ease-out infinite;
+}
+
+.indicator--sleepy {
+  opacity: 0.42;
+}
+
+.indicator--sleepy::after {
+  display: none;
+}
+
+@keyframes indicator-ping {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.65;
+  }
+  70%,
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+.indicator--bars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 12px;
+}
+
+.indicator--bars i {
+  display: block;
+  width: 2.5px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: center;
+  animation: indicator-bar 0.9s ease-in-out infinite;
+}
+
+.indicator--bars i:nth-child(1) {
+  animation-delay: -0.2s;
+}
+
+.indicator--bars i:nth-child(2) {
+  animation-delay: -0.5s;
+}
+
+.indicator--bars i:nth-child(3) {
+  animation-delay: -0.8s;
+}
+
+@keyframes indicator-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* --- Expanded layer ------------------------------------------------------ */
+
+.island__expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transform: translateY(4px) scale(0.975);
+  pointer-events: none;
+  transition:
+    opacity 90ms ease,
+    transform 90ms ease;
+}
+
+.island[data-expanded="true"] .island__expanded {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition:
+    opacity 200ms ease 90ms,
+    transform 240ms var(--ease-out) 90ms;
+}
+
+.panel {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* --- Navigation rail ------------------------------------------------------ */
+
+.panel__rail {
+  flex: none;
+  width: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 5px 9px;
+  border-right: 1px solid rgba(255, 255, 255, 0.065);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012));
+}
+
+.rail__blob {
+  flex: none;
+  width: 40px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.rail__tabs {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail__tab {
+  appearance: none;
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    box-shadow 160ms ease;
+}
+
+.rail__tab:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.rail__tab[data-active="true"] {
+  color: #0b0f0e;
+  background: var(--accent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.rail__tab[data-active="true"]:hover {
+  color: #0b0f0e;
+  background: color-mix(in srgb, var(--accent) 88%, #ffffff);
+}
+
+.rail__tab:focus-visible {
+  outline: 1.5px solid #ffffff;
+  outline-offset: 1px;
+}
+
+.rail__icon {
+  display: grid;
+  place-items: center;
+  height: 18px;
+}
+
+.rail__label {
+  font-size: 8.5px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+}
+
+/* --- Main column & header ------------------------------------------------- */
+
+.panel__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel__header {
+  flex: none;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px 7px 16px;
+}
+
+.panel__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.panel__eyebrow {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--accent) 72%, #ffffff);
+  opacity: 0.9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel__title {
+  font-size: 17px;
+  font-weight: 680;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel__status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  padding: 2px 14px 13px 16px;
+  overflow: hidden;
+}
+
+/* --- Mic / camera status pills -------------------------------------------- */
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px 0 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.status-pill__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+  transition: opacity 200ms ease;
+}
+
+.status-pill[data-active="true"] {
+  background: var(--green-soft);
+  border-color: rgba(74, 222, 128, 0.42);
+  color: var(--green-bright);
+  box-shadow:
+    0 0 0 1px rgba(74, 222, 128, 0.07),
+    0 0 12px rgba(74, 222, 128, 0.12);
+}
+
+.status-pill[data-active="true"] .status-pill__dot {
+  opacity: 1;
+  background: var(--green);
+  animation: status-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
+  }
+  60% {
+    box-shadow: 0 0 0 3.5px rgba(74, 222, 128, 0);
+  }
+}
+
+/* --- Battery chip --------------------------------------------------------- */
+
+.battery {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.battery__label {
+  line-height: 1;
+}
+
+.battery__bolt {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--accent);
+}
+
+.battery--low .battery__label {
+  color: #ffd18c;
+}
+
+.battery__icon {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 21px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+}
+
+.battery__icon::after {
+  content: "";
+  position: absolute;
+  right: -3.6px;
+  top: 2.2px;
+  width: 2px;
+  height: 4.4px;
+  border-radius: 0 1.5px 1.5px 0;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.battery__icon i {
+  position: absolute;
+  left: 1.5px;
+  top: 1.5px;
+  bottom: 1.5px;
+  max-width: calc(100% - 3px);
+  border-radius: 1.8px;
+  background: var(--accent);
+}
+
+.battery--low .battery__icon {
+  border-color: rgba(255, 180, 84, 0.75);
+}
+
+.battery--low .battery__icon::after {
+  background: rgba(255, 180, 84, 0.75);
+}
+
+.battery--low .battery__icon i {
+  background: #ffb454;
+}
+
+.battery--charging .battery__bolt {
+  color: var(--green-bright);
+}

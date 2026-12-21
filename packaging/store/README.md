@@ -1,0 +1,99 @@
+# Shipping Bloop through the Microsoft Store
+
+This folder turns the portable `release\Bloop.exe` into the unsigned MSIX
+package you upload to the Microsoft Store. That is the route that makes Bloop's
+notification reactions work **for everyone** who installs it:
+
+- Windows only lets an app read other apps' notifications (`UserNotificationListener`)
+  when the app has a **package identity** and declares the
+  `userNotificationListener` capability.
+- A Store-installed MSIX gets a real, signed package identity on every user's
+  PC automatically — no Developer Mode, no "install this certificate first",
+  no per-user `Add-AppxPackage -Register` step.
+- MSIX submissions are re-signed by the Store for free. You do **not** need to
+  buy a code-signing certificate (that is only needed for EXE/MSI Store
+  submissions, which are not used here).
+
+The local setup in `packaging\identity\` remains for development only; sparse
+packages like that are not directly Store-submittable.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `AppxManifest.template.xml` | MSIX manifest template. Placeholders are filled from your Partner Center app identity. Declares `runFullTrust`, `userNotificationListener`, and the `BloopStartup` startup task. |
+| `make-store-msix.ps1` | Copies the release exe, logos and filled-in manifest into `out\staging\`, then runs `makeappx.exe` to produce `out\Bloop_<version>_x64.msix`. |
+| `out\` | Generated (git-ignored): staging folder and unsigned `.msix`. |
+
+## What you need first
+
+Only you can create this account; the code side is already done.
+
+1. A Microsoft account and a free (or current-price) **Partner Center developer
+   registration** for the Microsoft Store. Individual registration may involve
+   a one-time fee and identity verification — check Microsoft's current
+   instructions on the Partner Center signup page.
+2. In Partner Center: **Apps and features → New product → MSIX or PWA app**,
+   reserve a name (for example *Bloop*; if taken, pick another available name).
+3. Open the reserved app's **Product management → App identity** page and copy
+   these three values:
+   - **Package/Identity/Name** — looks like `12345Publisher.Bloop`
+   - **Package/Identity/Publisher** — looks like `CN=1a2b3c4d-...`
+   - **Publisher display name**
+
+The Publisher value is tied to your developer account. It must be copied
+exactly; a manifest built with a different publisher will be rejected by the
+Store.
+
+## Build the package
+
+```powershell
+# from the project root, after .\build.cmd has produced release\Bloop.exe
+.\packaging\store\make-store-msix.ps1 `
+  -IdentityName "12345Publisher.Bloop" `
+  -Publisher "CN=1a2b3c4d-..." `
+  -PublisherDisplayName "Your Publisher Name"
+```
+
+- Requires `makeappx.exe` from the Windows SDK. The script looks on `PATH` and
+  in `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere,
+  pass `-MakeAppx "C:\path\to\makeappx.exe"`.
+- `-Version 0.1.0.0` is the default. For every later submission, pass a higher
+  version (for example `-Version 0.1.1.0`); the Store rejects a version that is
+  not greater than the last published one.
+- The output `out\Bloop_<version>_x64.msix` is unsigned on purpose. Upload it
+  as-is; the Store signs it during publishing.
+
+## Submit
+
+1. In Partner Center, open the reserved app → **Packages → Upload package** and
+   choose `packaging\store\out\Bloop_<version>_x64.msix`.
+2. Fill in the Store listing (description, screenshots, category, age rating,
+   support/privacy details — Bloop does not collect or send any data).
+3. Submit for certification. After it is published, anyone can install Bloop
+   from the Store; the Store handles updates.
+
+## What happens after install
+
+- The first launch asks for notification access ("Allow Bloop to access your
+  notifications?"). Once allowed, Bloop reacts to new toasts. If no prompt is
+  shown, turn Bloop on under **Settings → Privacy & security → Notifications →
+  Notification access**.
+- **Startup** in Bloop's settings uses the packaged `BloopStartup` startup task,
+  so it appears in **Settings → Apps → Startup** / **Task Manager → Startup
+  apps**, where Windows users can also turn it off themselves.
+
+## Status / what is not verified yet
+
+- The template manifest and pack script have been checked with a stub
+  `makeappx.exe` (placeholder replacement, XML validity, staging layout) but
+  have **not** been through a real `makeappx`/Store build yet, because no
+  Partner Center publisher identity or Windows SDK is available on this
+  development machine. Do not treat the first real submission as
+  turnkey-verified until Partner Center accepts it.
+- The packaged `StartupTask` code path in `src-tauri\src\integrations\startup.rs`
+  is written but, for the same reason, has only been exercised through its
+  fallback (portable / local sparse builds use the per-user `Run` key).
+- Store certification may ask for a written justification for full-trust
+  desktop apps / notification access; mention that Bloop is a tray companion
+  that reacts to notifications and never sends data off the PC.

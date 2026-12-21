@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  bridge,
+  DEFAULT_DEVICES,
+  DEFAULT_EYE,
+  DEFAULT_GAME,
+  DEFAULT_HARDWARE,
+  DEFAULT_SETTINGS,
+  IS_MOCK,
+  type AnimationCommand,
+  type BatteryInfo,
+  type BloopSettings,
+  type DeviceInfo,
+  type EyeVector,
+  type GameInfo,
+  type HardwareInfo,
+  type MediaAction,
+  type MediaInfo,
+  type NotificationEntry,
+  type NotificationInfo,
+} from "../services/bridge";
+import { useWeather } from "./useWeather";
+
+const FALLBACK_COMMAND: AnimationCommand = {
+  state: "idle",
+  animation: "breathe",
+  priority: 6,
+  duration_ms: 3600,
+  nonce: 0,
+};
+
+const DEFAULT_MEDIA: MediaInfo = {
+  has_session: false,
+  playing: false,
+  title: "",
+  artist: "",
+  album: "",
+  position_ms: 0,
+  duration_ms: 0,
+  source_app: "",
+  media_type: "unknown",
+  repeat: "none",
+  thumbnail: "",
+};
+
+const DEFAULT_NOTIFICATION: NotificationInfo = {
+  app: "",
+  title: "",
+  body: "",
+};
+
+const DEFAULT_NOTIFICATIONS: NotificationEntry[] = [];
+
+const DEFAULT_BATTERY: BatteryInfo = {
+  percent: null,
+  charging: false,
+  low: false,
+  ac_online: false,
+};
+
+export interface HardwareSample {
+  cpu_percent: number;
+  memory_percent: number;
+  gpu_percent: number | null;
+  gpu_temp_c: number | null;
+  vram_percent: number | null;
+  vram_used_mb: number | null;
+  fps: number | null;
+  disk_percent: number;
+  game_cpu_percent: number | null;
+}
+
+/** Builds one history sample from a live hardware snapshot. */
+export function hardwareSample(hardware: HardwareInfo, gameCpuPercent: number | null): HardwareSample {
+  const vramPercent =
+    hardware.gpu_mem_used_mb != null && hardware.gpu_mem_total_mb
+      ? Math.max(0, Math.min(100, (hardware.gpu_mem_used_mb / hardware.gpu_mem_total_mb) * 100))
+      : null;
+  return {
+    cpu_percent: hardware.cpu_percent,
+    memory_percent: hardware.memory_percent,
+    gpu_percent: hardware.gpu_percent,
+    gpu_temp_c: hardware.gpu_temp_c,
+    vram_percent: vramPercent,
+    vram_used_mb: hardware.gpu_mem_used_mb,
+    fps: hardware.fps ?? null,
+    disk_percent: hardware.disk_percent,
+    game_cpu_percent: gameCpuPercent,
+  };
+}
+
+/** About 90 seconds of history at the hardware poll interval. */
+const HISTORY_LIMIT = 60;
+
+/** Minimum gap between hover reactions so sweeping across the pill stays calm. */
+const HOVER_THROTTLE_MS = 700;
+
+/**
+ * Owns all island state: the behavior engine's current animation command,
+ * media/battery/notification snapshots, live hardware/device/cursor feeds,
+ * weather, user settings and the expand/collapse state that stays in sync with
+ * the Rust window tween.
+ */
+export function useBloop() {
+  const [command, setCommand] = useState<AnimationCommand>(FALLBACK_COMMAND);
+  const [media, setMedia] = useState<MediaInfo>(DEFAULT_MEDIA);
+  const [notification, setNotification] = useState<NotificationInfo>(DEFAULT_NOTIFICATION);
+  const [notifications, setNotifications] = useState<NotificationEntry[]>(DEFAULT_NOTIFICATIONS);
+  const [battery, setBattery] = useState<BatteryInfo>(DEFAULT_BATTERY);
+  const [hardware, setHardware] = useState<HardwareInfo>(DEFAULT_HARDWARE);
+  const [hardwareHistory, setHardwareHistory] = useState<HardwareSample[]>([]);
+  const [game, setGame] = useState<GameInfo>(DEFAULT_GAME);
+  const [devices, setDevices] = useState<DeviceInfo>(DEFAULT_DEVICES);
+  const [eye, setEye] = useState<EyeVector>(DEFAULT_EYE);
+  const [settings, setSettings] = useState<BloopSettings>(DEFAULT_SETTINGS);
+  const [expanded, setExpandedState] = useState(false);
+
+  const expandedRef = useRef(false);
+  const lastHoverRef = useRef(0);
+  const settingsRef = useRef(settings);
+  const settingsSeq = useRef(0);
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const weather = useWeather(settings);
+
+  // Initial sync: subscribe first so no event is missed, then ask for a
+  // snapshot. A field that already received a live event is not overwritten by
+  // the (possibly slightly older) snapshot.
+  useEffect(() => {
+    document.documentElement.classList.toggle("is-mock", IS_MOCK);
+
+    let disposed = false;
+    const unsubscribers: Array<() => void> = [];
+    const live = {
+      command: false,
+      media: false,
+      notification: false,
+      notifications: false,
+      battery: false,
+      hardware: false,
+      game: false,
+      devices: false,
+      eye: false,
+    };
+
+    const start = async () => {
+      try {
+        const [
+          offCommand,
+          offMedia,
+          offNotification,
+          offNotifications,
+          offBattery,
+          offHardware,
+          offGame,
+          offDevices,
+          offEye,
+          offSettings,
+        ] = await Promise.all([
+          bridge.onCommand((next) => {
+            live.command = true;
+            if (!disposed) setCommand(next);
+          }),
+          bridge.onMedia((next) => {
+            live.media = true;
+            if (!disposed) setMedia(next);
+          }),
+          bridge.onNotification((next) => {
+            live.notification = true;
+            if (!disposed) setNotification(next);
+          }),
+          bridge.onNotifications((next) => {
+            live.notifications = true;
+            if (!disposed) setNotifications(next);
+          }),
+          bridge.onBattery((next) => {
+            live.battery = true;
+            if (!disposed) setBattery(next);
+          }),
+          bridge.onHardware((next) => {
+            live.hardware = true;
+            if (disposed) return;
+            setHardware(next);
+            setHardwareHistory((previous) =>
+              [
+                ...previous,
+                hardwareSample(next, gameRef.current.active ? gameRef.current.cpu_percent : null),
+              ].slice(-HISTORY_LIMIT),
+            );
+          }),
+          bridge.onGame((next) => {
+            live.game = true;
+            if (!disposed) setGame(next);
+          }),
+          bridge.onDevices((next) => {
+            live.devices = true;
+            if (!disposed) setDevices(next);
+          }),
+          bridge.onEye((next) => {
+            live.eye = true;
+            if (!disposed) setEye(next);
+          }),
+          bridge.onSettings((next) => {
+            settingsRef.current = next;
+            if (!disposed) setSettings(next);
+          }),
+        ]);
+        unsubscribers.push(
+          offCommand,
+          offMedia,
+          offNotification,
+          offNotifications,
+          offBattery,
+          offHardware,
+          offGame,
+          offDevices,
+          offEye,
+          offSettings,
+        );
+        if (disposed) return;
+
+        const snapshot = await bridge.getSnapshot();
+        if (disposed) return;
+        if (!live.command && snapshot.command) setCommand(snapshot.command);
+        if (!live.media) setMedia(snapshot.media);
+        if (!live.notification) setNotification(snapshot.notification);
+        if (!live.notifications) setNotifications(snapshot.notifications);
+        if (!live.battery) setBattery(snapshot.battery);
+        if (!live.hardware) {
+          setHardware(snapshot.hardware);
+          setHardwareHistory([
+            hardwareSample(
+              snapshot.hardware,
+              snapshot.game.active ? snapshot.game.cpu_percent : null,
+            ),
+          ]);
+        }
+        if (!live.game) setGame(snapshot.game);
+        if (!live.devices) setDevices(snapshot.devices);
+        if (!live.eye) setEye(snapshot.eye);
+        settingsRef.current = snapshot.settings;
+        setSettings(snapshot.settings);
+      } catch (error) {
+        console.error("Bloop: could not connect to the backend", error);
+      }
+    };
+
+    void start();
+    return () => {
+      disposed = true;
+      unsubscribers.forEach((off) => off());
+    };
+  }, []);
+
+  // Turning eye tracking off centers the pupils immediately instead of
+  // waiting for the watcher's next reset event.
+  useEffect(() => {
+    if (!settings.eye_tracking) setEye(DEFAULT_EYE);
+  }, [settings.eye_tracking]);
+
+  // Browser preview has no Rust cursor watcher, so mimic it with pointer moves
+  // relative to the previewed window. In Tauri the backend owns the eye vector.
+  useEffect(() => {
+    if (!IS_MOCK || !settings.eye_tracking) return;
+    const onMove = (event: PointerEvent) => {
+      const centerX = window.innerWidth / 2;
+      const centerY = window.innerHeight / 2;
+      const x = Math.max(-1, Math.min(1, (event.clientX - centerX) / Math.max(1, centerX)));
+      const y = Math.max(-1, Math.min(1, (event.clientY - centerY) / Math.max(1, centerY)));
+      setEye({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+    };
+    window.addEventListener("pointermove", onMove);
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [settings.eye_tracking]);
+
+  /** Mirrors an expand/collapse decision to the Rust window tween. */
+  const applyExpanded = useCallback((next: boolean) => {
+    if (expandedRef.current === next) return;
+    expandedRef.current = next;
+    setExpandedState(next);
+    void bridge.setExpanded(next).catch((error) => {
+      console.error("Bloop: could not resize the island", error);
+    });
+  }, []);
+
+  /** Click on the pill: bounce, and toggle between compact and expanded. */
+  const toggle = useCallback(() => {
+    applyExpanded(!expandedRef.current);
+    void bridge.interaction("clicked").catch((error) => {
+      console.error("Bloop: interaction failed", error);
+    });
+  }, [applyExpanded]);
+
+  /** Hovering the compact pill earns a curious little peek. */
+  const hover = useCallback(() => {
+    if (expandedRef.current) return;
+    const now = Date.now();
+    if (now - lastHoverRef.current < HOVER_THROTTLE_MS) return;
+    lastHoverRef.current = now;
+    void bridge.interaction("hovered").catch((error) => {
+      console.error("Bloop: interaction failed", error);
+    });
+  }, []);
+
+  const control = useCallback((action: MediaAction) => {
+    void bridge.mediaControl(action).catch((error) => {
+      console.error("Bloop: media control failed", error);
+    });
+  }, []);
+
+  /** Mutes or unmutes the default Windows microphone, optimistically. */
+  const setMicMuted = useCallback((muted: boolean) => {
+    setDevices((prev) => (prev.mic_muted === muted ? prev : { ...prev, mic_muted: muted }));
+    void bridge.setMicMuted(muted).catch((error) => {
+      console.error("Bloop: microphone mute failed", error);
+    });
+  }, []);
+
+  /** Dismisses one notification, optimistically removing it from the list. */
+  const dismissNotification = useCallback((id: string) => {
+    setNotifications((prev) => prev.filter((entry) => entry.id !== id));
+    void bridge
+      .dismissNotification(id)
+      .then((list) => setNotifications(list))
+      .catch((error) => console.error("Bloop: could not dismiss notification", error));
+  }, []);
+
+  /** Dismisses every notification. */
+  const clearNotifications = useCallback(() => {
+    setNotifications([]);
+    void bridge
+      .clearNotifications()
+      .then((list) => setNotifications(list))
+      .catch((error) => console.error("Bloop: could not clear notifications", error));
+  }, []);
+
+  /** Optimistically applies a settings patch, rolling back if saving fails. */
+  const updateSettings = useCallback((patch: Partial<BloopSettings>) => {
+    const seq = ++settingsSeq.current;
+    const previous = settingsRef.current;
+    const optimistic = { ...previous, ...patch };
+    settingsRef.current = optimistic;
+    setSettings(optimistic);
+
+    void bridge
+      .updateSettings(optimistic)
+      .then((saved) => {
+        // Rapid edits (sliders) can finish out of order; only the newest reply wins.
+        if (seq !== settingsSeq.current) return;
+        settingsRef.current = saved;
+        setSettings(saved);
+      })
+      .catch((error) => {
+        if (seq !== settingsSeq.current) return;
+        console.error("Bloop: could not save settings", error);
+        settingsRef.current = previous;
+        setSettings(previous);
+      });
+  }, []);
+
+  // Clicking outside the island moves focus away from the window; Escape also
+  // collapses. Both are ignored while compact.
+  useEffect(() => {
+    const collapse = () => {
+      if (expandedRef.current) applyExpanded(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") collapse();
+    };
+    window.addEventListener("blur", collapse);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("blur", collapse);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [applyExpanded]);
+
+  return {
+    command,
+    media,
+    notification,
+    notifications,
+    battery,
+    hardware,
+    hardwareHistory,
+    game,
+    devices,
+    eye,
+    settings,
+    weather,
+    expanded,
+    toggle,
+    hover,
+    control,
+    setMicMuted,
+    dismissNotification,
+    clearNotifications,
+    updateSettings,
+  };
+}

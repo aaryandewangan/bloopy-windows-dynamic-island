@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Microsoft Store (MSIX) manifest template for Bloop.
+
+  Do not register this file as-is: the three __PLACEHOLDER__ values below come
+  from Partner Center (Product management > App identity) after you reserve the
+  app name, and packaging/store/make-store-msix.ps1 fills them in when it builds
+  the unsigned .msix for a Store submission.
+
+    __IDENTITY_NAME__            Package/Identity/Name, e.g. 12345Publisher.Bloop
+    __PUBLISHER_DN__             Package/Identity/Publisher, e.g. CN=1a2b3c4d-...
+    __PUBLISHER_DISPLAY_NAME__   Publisher display name shown in the Store
+
+  Differences from packaging/identity/AppxManifest.xml (the local sparse
+  manifest):
+  - Bloop.exe, the manifest and Assets\ are packed inside the MSIX; there is no
+    AllowExternalContent / external location.
+  - No AppListEntry="none": the Store build gets a Start menu entry so users can
+    launch it after installing (the island itself still lives in the tray).
+  - A windows.startupTask extension (TaskId "BloopStartup") lets Bloop turn the
+    "Startup" setting on/off through Windows' own StartupTask API, which is the
+    mechanism packaged apps must use and which appears in Settings > Apps >
+    Startup and Task Manager > Startup apps.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap5 rescap">
+
+  <Identity
+    Name="__IDENTITY_NAME__"
+    Publisher="__PUBLISHER_DN__"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>__DISPLAY_NAME__</DisplayName>
+    <PublisherDisplayName>__PUBLISHER_DISPLAY_NAME__</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="Bloop"
+      Executable="Bloop.exe"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="__DISPLAY_NAME__"
+        Description="A little life on your desktop."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap5:Extension
+          Category="windows.startupTask"
+          Executable="Bloop.exe"
+          EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask
+            TaskId="BloopStartup"
+            Enabled="false"
+            DisplayName="__DISPLAY_NAME__" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <uap3:Capability Name="userNotificationListener" />
+  </Capabilities>
+</Package>

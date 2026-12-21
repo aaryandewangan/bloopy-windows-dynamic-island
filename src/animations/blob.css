@@ -1,0 +1,60 @@
+/* Host box for Bloop's visi canvas (WebGL, transparent). Sizes mirror the old
+ * blob slots so existing layouts keep working. */
+
+.blob {
+  position: relative;
+  flex: none;
+  width: var(--blob-size, 36px);
+  height: var(--blob-size, 36px);
+  pointer-events: none;
+}
+
+.blob[data-size="mini"] { --blob-size: 30px; }
+.blob[data-size="compact"] { --blob-size: 36px; }
+.blob[data-size="hero"] { --blob-size: 92px; }
+
+.blob canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---- Mascot accessories drawn over the visi canvas ---- */
+.blob { --u: calc(var(--blob-size) / 36); }
+.blob__fx { position: absolute; inset: 0; pointer-events: none; }
+.blob__fx span, .blob__fx > i { position: absolute; opacity: 0; transition: opacity 180ms ease; }
+.blob__note {
+  right: 4%; top: 4%; font-size: calc(var(--u) * 13); line-height: 1; font-weight: 700;
+  color: var(--accent, #b9f5d8);
+  text-shadow: 0 0 calc(var(--u) * 4) color-mix(in srgb, var(--accent, #b9f5d8) 75%, transparent);
+}
+.blob[data-act="music"] .blob__note { animation: blob-note 2.4s ease-out infinite; }
+.blob[data-act="music"] .blob__note.n2 { animation-delay: 0.8s; right: -4%; top: 22%; font-size: calc(var(--u) * 11); }
+.blob[data-act="music"] .blob__note.n3 { animation-delay: 1.6s; right: 26%; top: 28%; font-size: calc(var(--u) * 10); }
+@keyframes blob-note {
+  0% { opacity: 0; transform: translate(0, calc(var(--u) * 5)) scale(0.6) rotate(-8deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--u) * 9), calc(var(--u) * -16)) scale(1.05) rotate(12deg); }
+}
+.blob__glyph {
+  right: -8%; top: -14%; font-size: calc(var(--u) * 14); line-height: 1; font-weight: 800;
+  filter: drop-shadow(0 0 calc(var(--u) * 3) rgba(0, 0, 0, 0.55));
+}
+.blob__glyph.g-bolt { color: #ffd45a; text-shadow: 0 0 calc(var(--u) * 4) rgba(255, 212, 90, 0.8); }
+.blob[data-act="charging"] .g-bolt { opacity: 1; animation: blob-pulse 1.4s ease-in-out infinite; }
+.blob[data-act="low"] .g-zzz { opacity: 1; color: #cfd8e6; }
+.blob[data-act="low"] .g-zzz { animation: blob-sleep 2.6s ease-in-out infinite; }
+@keyframes blob-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.22); } }
+@keyframes blob-sleep { 0% { transform: translate(0, 0); opacity: 0; } 40% { opacity: 1; } 100% { transform: translate(calc(var(--u) * 6), calc(var(--u) * -10)); opacity: 0; } }
+.blob__glyph.g-alert { color: #ff8a7a; text-shadow: 0 0 calc(var(--u) * 4) rgba(255, 120, 100, 0.85); }
+.blob__glyph.g-spark { color: var(--accent, #b9f5d8); text-shadow: 0 0 calc(var(--u) * 4) color-mix(in srgb, var(--accent, #b9f5d8) 80%, transparent); }
+.blob[data-burst="notify"] .g-alert { opacity: 1; animation: blob-pop 0.5s ease-out infinite alternate; }
+.blob[data-burst="greet"] .g-spark, .blob[data-burst="cheer"] .g-spark { opacity: 1; animation: blob-spin 1.6s linear infinite; }
+@keyframes blob-pop { from { transform: scale(0.9) rotate(-6deg); } to { transform: scale(1.25) rotate(6deg); } }
+@keyframes blob-spin { from { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.25); } to { transform: rotate(360deg) scale(1); } }
+.blob__reticle{display:none}.blob__waves { inset: 2%; border-radius: 50%; opacity: 0; border: calc(var(--u) * 1.5) solid color-mix(in srgb, var(--accent, #b9f5d8) 70%, transparent); }
+.blob[data-act="capture"] .blob__waves { animation: blob-ripple 1.8s ease-out infinite; }
+@keyframes blob-ripple {
+  0% { opacity: 0.85; transform: scale(0.82); }
+  100% { opacity: 0; transform: scale(1.22); }
+}

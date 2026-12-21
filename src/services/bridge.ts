@@ -1,0 +1,643 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+/**
+ * Typed bridge between the React UI and the Rust backend.
+ *
+ * Every command, event and payload type here mirrors the serde definitions in
+ * `src-tauri/src`. When the frontend runs in a plain browser (`npm run dev`
+ * opened in Chrome/Edge rather than through Tauri) the bridge falls back to a
+ * small in-memory mock so the interface can be previewed without the backend.
+ */
+
+export type Mood = "idle" | "happy" | "music" | "curious" | "sleepy" | "surprised" | "working";
+
+/** Mirrors `behavior::animation::AnimationCommand`. */
+export interface AnimationCommand {
+  state: Mood;
+  animation: string;
+  priority: number;
+  /** The engine's planned duration. The UI loops the animation until a new
+   *  command arrives, which the engine guarantees when this one expires. */
+  duration_ms: number;
+  nonce: number;
+}
+
+/** Mirrors `integrations::media::MediaInfo`. */
+export interface MediaInfo {
+  has_session: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
+  album: string;
+  position_ms: number;
+  duration_ms: number;
+  /** AppUserModelId of the owning app (Spotify, browser, ...). */
+  source_app: string;
+  /** `music`, `video`, `image` or `unknown`. */
+  media_type: string;
+  /** `none`, `track` or `list` repeat mode. */
+  repeat: string;
+  /** Session artwork as an image data URL, or empty when none is exposed. */
+  thumbnail: string;
+}
+
+/** Mirrors `integrations::notifications::NotificationInfo`. */
+export interface NotificationInfo {
+  app: string;
+  title: string;
+  body: string;
+}
+
+/** Mirrors `integrations::notifications::NotificationEntry`. */
+export interface NotificationEntry {
+  id: string;
+  /** Windows AppUserModelId of the app that posted it, when available. */
+  app_id: string;
+  app: string;
+  title: string;
+  body: string;
+  /** UNIX epoch milliseconds; 0 when Windows did not report a time. */
+  created_at_ms: number;
+}
+
+/** Mirrors `integrations::battery::BatteryInfo`. */
+export interface BatteryInfo {
+  percent: number | null;
+  charging: boolean;
+  low: boolean;
+  ac_online: boolean;
+}
+
+/** Mirrors `integrations::hardware::HardwareInfo`. */
+export interface HardwareInfo {
+  cpu_percent: number;
+  logical_cores: number;
+  memory_percent: number;
+  memory_used_mb: number;
+  memory_total_mb: number;
+  disk_percent: number;
+  disk_free_gb: number;
+  disk_total_gb: number;
+  disk_label: string;
+  uptime_secs: number;
+  gpu_name: string;
+  gpu_percent: number | null;
+  gpu_temp_c: number | null;
+  gpu_mem_used_mb: number | null;
+  gpu_mem_total_mb: number | null;
+  /** Live frame rate from the optional PresentMon capture helper. */
+  fps?: number | null;
+}
+
+/** Mirrors `integrations::game::GameInfo`. */
+export interface GameInfo {
+  active: boolean;
+  name: string;
+  exe: string;
+  pid: number;
+  started_at_ms: number;
+  detected_at_ms: number;
+  fullscreen: boolean;
+  cpu_percent: number;
+}
+
+export type SurfaceStyle = "glass" | "matte" | "clear" | "midnight" | "aurora";
+export type HudStat = "cpu" | "gpu" | "fps" | "temp" | "ram" | "vram" | "clock";
+export const HUD_STATS: { id: HudStat; label: string }[] = [
+  { id: "cpu", label: "CPU" },
+  { id: "gpu", label: "GPU" },
+  { id: "fps", label: "FPS" },
+  { id: "temp", label: "Heat" },
+  { id: "ram", label: "RAM" },
+  { id: "vram", label: "VRAM" },
+  { id: "clock", label: "Clock" },
+];
+
+/** Mirrors `integrations::devices::DeviceInfo`. */
+export interface DeviceInfo {
+  microphone: boolean;
+  camera: boolean;
+  microphone_apps: string[];
+  camera_apps: string[];
+  /** True when the default Windows microphone is muted; null if unavailable. */
+  mic_muted: boolean | null;
+}
+
+/** Mirrors `integrations::cursor::EyeVector`. */
+export interface EyeVector {
+  x: number;
+  y: number;
+  /** Cursor X in CSS pixels relative to the island window (global cursor). */
+  px?: number | null;
+  /** Cursor Y in CSS pixels relative to the island window (global cursor). */
+  py?: number | null;
+}
+
+/** Mirrors `core::config::CalendarNote`. */
+export interface CalendarNote {
+  date: string;
+  text: string;
+}
+
+export type WeatherUnit = "celsius" | "fahrenheit";
+
+/** Names shipped by visi-react 0.2.0 (see `FIGURE_NAMES`/`HEAD_NAMES`/`BODY_NAMES`). */
+export type VisiHead = "small" | "capsule" | "big" | "block" | "pebble" | "drop" | "dome" | "loaf";
+export type VisiBody = "mountain" | "column" | "square" | "longneck" | "slight" | "shrug" | "taper";
+export type VisiFeeling =
+  | "calm"
+  | "warm"
+  | "curious"
+  | "unsure"
+  | "delighted"
+  | "startled"
+  | "angry"
+  | "deflated"
+  | "docile"
+  | "disdainful"
+  | "neutral";
+
+/** Mirrors `core::config::VisiSettings`: every option `createVisi` takes. */
+export interface VisiSettings {
+  head: VisiHead;
+  body: VisiBody;
+  resting_mood: VisiFeeling;
+  spikiness: number;
+  ball_while_working: boolean;
+  follow_pointer: boolean;
+  colour_turn: number;
+  /** Hex tint; empty means no tint. */
+  colour_tint: string;
+  /** Optional custom palettes: 2+ hex colours per feeling, crown to base. */
+  feeling_colours: Partial<Record<VisiFeeling, string[]>>;
+}
+
+export const DEFAULT_VISI_SETTINGS: VisiSettings = {
+  head: "big",
+  body: "slight",
+  resting_mood: "calm",
+  spikiness: 0.34,
+  ball_while_working: false,
+  follow_pointer: false,
+  colour_turn: 0,
+  colour_tint: "",
+  feeling_colours: {},
+};
+
+/** Mirrors `core::config::BloopSettings`. */
+export interface BloopSettings {
+  spontaneous_enabled: boolean;
+  frequency: number;
+  accent: string;
+  launch_on_startup: boolean;
+  eye_tracking: boolean;
+  compact_show_clock: boolean;
+  compact_show_weather: boolean;
+  /** When true, clicking the collapsed pill does not expand it. */
+  compact_locked: boolean;
+  /** Keep the full compact pill visible instead of shrinking to mini Bloop. */
+  compact_pinned: boolean;
+  weather_location: string;
+  weather_unit: WeatherUnit;
+  calendar_notes: CalendarNote[];
+  surface_style: SurfaceStyle;
+  /** Opacity of the island's background surface, 0.35 to 1.0. */
+  island_opacity: number;
+  /** Custom hex colour for buttons/controls; empty uses `accent`. */
+  button_color: string;
+  /** Custom hex colour for the island surface; empty uses `surface_style`. */
+  island_color: string;
+  /** Physical x of the point the island stays centered on; null = top-center. */
+  island_anchor_x: number | null;
+  /** Physical y of the island window top edge; null = work-area top. */
+  island_anchor_y: number | null;
+  /** Hide Bloop completely while a game is running; only the overlay shows. */
+  game_hide_bloop: boolean;
+  /** Pin the game overlay in place (no dragging or expanding until unpinned). */
+  game_overlay_pinned: boolean;
+  auto_game_hud: boolean;
+  game_hud_stats: HudStat[];
+  visi: VisiSettings;
+}
+
+export const DEFAULT_SETTINGS: BloopSettings = {
+  spontaneous_enabled: true,
+  frequency: 3,
+  accent: "#B9F5D8",
+  launch_on_startup: false,
+  eye_tracking: true,
+  compact_show_clock: true,
+  compact_show_weather: true,
+  compact_locked: false,
+  compact_pinned: false,
+  weather_location: "",
+  weather_unit: "celsius",
+  calendar_notes: [],
+  surface_style: "glass",
+  island_opacity: 1,
+  button_color: "",
+  island_color: "",
+  island_anchor_x: null,
+  island_anchor_y: null,
+  auto_game_hud: true,
+  game_hide_bloop: false,
+  game_overlay_pinned: false,
+  game_hud_stats: ["cpu", "gpu", "fps", "temp"],
+  visi: {
+    ...DEFAULT_VISI_SETTINGS,
+    feeling_colours: {},
+  },
+};
+
+export const DEFAULT_HARDWARE: HardwareInfo = {
+  cpu_percent: 0,
+  logical_cores: 0,
+  memory_percent: 0,
+  memory_used_mb: 0,
+  memory_total_mb: 0,
+  disk_percent: 0,
+  disk_free_gb: 0,
+  disk_total_gb: 0,
+  disk_label: "C:",
+  uptime_secs: 0,
+  gpu_name: "",
+  gpu_percent: null,
+  gpu_temp_c: null,
+  gpu_mem_used_mb: null,
+  gpu_mem_total_mb: null,
+  fps: null,
+};
+
+export const DEFAULT_GAME: GameInfo = {
+  active: false,
+  name: "",
+  exe: "",
+  pid: 0,
+  started_at_ms: 0,
+  detected_at_ms: 0,
+  fullscreen: false,
+  cpu_percent: 0,
+};
+
+export const DEFAULT_DEVICES: DeviceInfo = {
+  microphone: false,
+  camera: false,
+  microphone_apps: [],
+  camera_apps: [],
+  mic_muted: null,
+};
+
+/** Mirrors `integrations::fps::FpsCaptureStatus`. */
+export interface FpsCaptureStatus {
+  installed: boolean;
+  helper_running: boolean;
+  fps: number | null;
+  error: string | null;
+}
+
+export const DEFAULT_FPS_CAPTURE: FpsCaptureStatus = {
+  installed: false,
+  helper_running: false,
+  fps: null,
+  error: null,
+};
+
+export const DEFAULT_EYE: EyeVector = { x: 0, y: 0 };
+
+/** Mirrors `core::state::Snapshot`. */
+export interface Snapshot {
+  command: AnimationCommand | null;
+  media: MediaInfo;
+  notification: NotificationInfo;
+  notifications: NotificationEntry[];
+  battery: BatteryInfo;
+  hardware: HardwareInfo;
+  game: GameInfo;
+  devices: DeviceInfo;
+  eye: EyeVector;
+  settings: BloopSettings;
+  expanded: boolean;
+}
+
+export type MediaAction = "toggle" | "next" | "prev" | "repeat";
+export type InteractionKind = "clicked" | "hovered";
+
+export const EVENT_COMMAND = "bloop://command";
+export const EVENT_MEDIA = "bloop://media";
+export const EVENT_NOTIFICATION = "bloop://notification";
+export const EVENT_NOTIFICATIONS = "bloop://notifications";
+export const EVENT_BATTERY = "bloop://battery";
+export const EVENT_HARDWARE = "bloop://hardware";
+export const EVENT_GAME = "bloop://game";
+export const EVENT_DEVICES = "bloop://devices";
+export const EVENT_EYE = "bloop://eye";
+export const EVENT_SETTINGS = "bloop://settings";
+
+/** True when the UI is hosted by Tauri rather than a normal browser tab. */
+export const IS_MOCK = !isTauri();
+
+// ---------------------------------------------------------------------------
+// Browser-preview mock
+// ---------------------------------------------------------------------------
+
+const MOCK_HARDWARE: HardwareInfo = {
+  cpu_percent: 18.4,
+  logical_cores: 12,
+  memory_percent: 56.2,
+  memory_used_mb: 9216,
+  memory_total_mb: 16384,
+  disk_percent: 67.4,
+  disk_free_gb: 152.3,
+  disk_total_gb: 476.9,
+  disk_label: "C:",
+  uptime_secs: 14520,
+  gpu_name: "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  gpu_percent: 51,
+  gpu_temp_c: 72,
+  gpu_mem_used_mb: 3241,
+  gpu_mem_total_mb: 4096,
+};
+
+const mockState = {
+  settings: { ...DEFAULT_SETTINGS } as BloopSettings,
+  media: {
+    has_session: true,
+    playing: true,
+    title: "Midnight City",
+    artist: "M83",
+    album: "Hurry Up, We're Dreaming",
+    position_ms: 42_000,
+    duration_ms: 243_000,
+    source_app: "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+    media_type: "music",
+    repeat: "none",
+    thumbnail: "",
+  } as MediaInfo,
+  notification: { app: "", title: "", body: "" } as NotificationInfo,
+  notifications: [] as NotificationEntry[],
+  battery: { percent: 76, charging: false, low: false, ac_online: false } as BatteryInfo,
+  hardware: { ...MOCK_HARDWARE },
+  game: { ...DEFAULT_GAME } as GameInfo,
+  devices: { ...DEFAULT_DEVICES } as DeviceInfo,
+  eye: { ...DEFAULT_EYE },
+  nonce: 0,
+};
+
+const mockQuery =
+  typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
+const mockStartedAt = Date.now() - 42 * 60 * 1000;
+if (mockQuery.has("game")) {
+  mockState.game = {
+    active: true,
+    name: "Path of Exile 2",
+    exe: "pathofexilesteam",
+    pid: 7352,
+    started_at_ms: mockStartedAt,
+    detected_at_ms: mockStartedAt,
+    fullscreen: true,
+    cpu_percent: 43,
+  };
+}
+
+const mockListeners = {
+  command: new Set<(command: AnimationCommand) => void>(),
+  media: new Set<(media: MediaInfo) => void>(),
+  notification: new Set<(notification: NotificationInfo) => void>(),
+  notifications: new Set<(notifications: NotificationEntry[]) => void>(),
+  battery: new Set<(battery: BatteryInfo) => void>(),
+  hardware: new Set<(hardware: HardwareInfo) => void>(),
+  game: new Set<(game: GameInfo) => void>(),
+  devices: new Set<(devices: DeviceInfo) => void>(),
+  eye: new Set<(eye: EyeVector) => void>(),
+  settings: new Set<(settings: BloopSettings) => void>(),
+};
+
+let mockBaseTimer: ReturnType<typeof setTimeout> | undefined;
+let mockTicker: ReturnType<typeof setInterval> | undefined;
+
+function ensureMockTicker() {
+  if (!IS_MOCK || mockTicker !== undefined) return;
+  mockTicker = setInterval(() => {
+    const hw = mockState.hardware;
+    const cpu = Math.max(3, Math.min(92, hw.cpu_percent + (Math.random() - 0.48) * 9));
+    const memory = Math.max(20, Math.min(95, hw.memory_percent + (Math.random() - 0.5) * 0.8));
+    mockState.hardware = {
+      ...hw,
+      cpu_percent: Math.round(cpu * 10) / 10,
+      memory_percent: Math.round(memory * 10) / 10,
+      memory_used_mb: Math.round((memory / 100) * hw.memory_total_mb),
+      uptime_secs: hw.uptime_secs + 2,
+    };
+    mockListeners.hardware.forEach((listener) => listener({ ...mockState.hardware }));
+  }, 1500);
+}
+
+function emitMockCommand(command: Omit<AnimationCommand, "nonce">) {
+  mockState.nonce += 1;
+  const full: AnimationCommand = { ...command, nonce: mockState.nonce };
+  mockListeners.command.forEach((listener) => listener(full));
+}
+
+/** Schedules the return to the resting state after a mock reaction. */
+function scheduleMockBase(delayMs: number) {
+  if (mockBaseTimer !== undefined) clearTimeout(mockBaseTimer);
+  mockBaseTimer = setTimeout(() => {
+    if (mockState.media.playing) {
+      emitMockCommand({ state: "music", animation: "groove", priority: 4, duration_ms: 3600 });
+    } else {
+      emitMockCommand({ state: "idle", animation: "breathe", priority: 6, duration_ms: 3600 });
+    }
+  }, delayMs);
+}
+
+async function subscribe<T>(
+  event: string,
+  listeners: Set<(payload: T) => void>,
+  listener: (payload: T) => void,
+): Promise<() => void> {
+  if (IS_MOCK) {
+    ensureMockTicker();
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+  const unlisten: UnlistenFn = await listen<T>(event, (message) => listener(message.payload));
+  return () => unlisten();
+}
+
+export const bridge = {
+  async getSnapshot(): Promise<Snapshot> {
+    if (!IS_MOCK) return invoke<Snapshot>("get_snapshot");
+    ensureMockTicker();
+    return {
+      command: { state: "music", animation: "groove", priority: 4, duration_ms: 3600, nonce: 0 },
+      media: { ...mockState.media },
+      notification: { ...mockState.notification },
+      notifications: [...mockState.notifications],
+      battery: { ...mockState.battery },
+      hardware: { ...mockState.hardware },
+      game: { ...mockState.game },
+      devices: { ...mockState.devices },
+      eye: { ...mockState.eye },
+      settings: { ...mockState.settings },
+      expanded: false,
+    };
+  },
+
+  async interaction(kind: InteractionKind): Promise<void> {
+    if (!IS_MOCK) {
+      await invoke("interaction", { kind });
+      return;
+    }
+    if (kind === "clicked") {
+      emitMockCommand({ state: "happy", animation: "bounce", priority: 2, duration_ms: 900 });
+      scheduleMockBase(900);
+    } else {
+      emitMockCommand({ state: "curious", animation: "peek", priority: 2, duration_ms: 1100 });
+      scheduleMockBase(1100);
+    }
+  },
+
+  async setExpanded(expanded: boolean): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("set_expanded", { expanded });
+  },
+
+  /** Tells the Rust side the compact pill's measured content size (mini
+   * Bloop, full pill or game HUD) so the window can morph to fit. */
+  async setCompactSize(width: number, height: number): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("set_compact_size", { width, height });
+  },
+
+  async mediaControl(action: MediaAction): Promise<void> {
+    if (!IS_MOCK) {
+      await invoke("media_control", { action });
+      return;
+    }
+    if (action !== "toggle") return;
+    mockState.media = { ...mockState.media, playing: !mockState.media.playing };
+    mockListeners.media.forEach((listener) => listener({ ...mockState.media }));
+    if (mockState.media.playing) {
+      emitMockCommand({ state: "music", animation: "dance", priority: 4, duration_ms: 2400 });
+      scheduleMockBase(2400);
+    } else {
+      emitMockCommand({ state: "idle", animation: "settle", priority: 4, duration_ms: 1200 });
+      scheduleMockBase(1200);
+    }
+  },
+
+  async setMicMuted(muted: boolean): Promise<void> {
+    if (!IS_MOCK) {
+      await invoke("set_mic_muted", { muted });
+      return;
+    }
+    mockState.devices = { ...mockState.devices, mic_muted: muted };
+    mockListeners.devices.forEach((listener) => listener({ ...mockState.devices }));
+  },
+
+  /** Opens the app that posted a notification from the list. */
+  async openNotification(id: string): Promise<void> {
+    if (!IS_MOCK) {
+      await invoke("open_notification", { id });
+    }
+  },
+
+  /** Dismisses one notification (Windows Action Center + Bloop's list). */
+  async dismissNotification(id: string): Promise<NotificationEntry[]> {
+    if (IS_MOCK) {
+      mockState.notifications = mockState.notifications.filter((entry) => entry.id !== id);
+      mockListeners.notifications.forEach((listener) => listener([...mockState.notifications]));
+      return [...mockState.notifications];
+    }
+    return invoke<NotificationEntry[]>("dismiss_notification", { id });
+  },
+
+  /** Dismisses every notification (Windows Action Center + Bloop's list). */
+  async clearNotifications(): Promise<NotificationEntry[]> {
+    if (IS_MOCK) {
+      mockState.notifications = [];
+      mockListeners.notifications.forEach((listener) => listener([]));
+      return [];
+    }
+    return invoke<NotificationEntry[]>("clear_notifications");
+  },
+
+  /** Moves the island window by a physical-pixel delta while dragging. */
+  async moveIsland(dx: number, dy: number): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("move_island", { dx, dy });
+  },
+
+  /** Persists the island's position after a drag ends. */
+  async finishIslandMove(): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("finish_island_move");
+  },
+
+  /** Returns the island to the top-center of the primary monitor. */
+  async resetIslandPosition(): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("reset_island_position");
+  },
+
+  async fpsCaptureStatus(): Promise<FpsCaptureStatus> {
+    if (IS_MOCK) return { ...DEFAULT_FPS_CAPTURE };
+    return invoke<FpsCaptureStatus>("fps_capture_status");
+  },
+
+  async setFpsCapture(enabled: boolean): Promise<FpsCaptureStatus> {
+    if (IS_MOCK) return { ...DEFAULT_FPS_CAPTURE, installed: enabled };
+    return invoke<FpsCaptureStatus>("set_fps_capture", { enabled });
+  },
+
+  async updateSettings(settings: BloopSettings): Promise<BloopSettings> {
+    if (!IS_MOCK) return invoke<BloopSettings>("update_settings", { settings });
+    mockState.settings = { ...settings };
+    mockListeners.settings.forEach((listener) => listener({ ...mockState.settings }));
+    return { ...mockState.settings };
+  },
+
+  /** Settings changed outside the UI, e.g. the tray's lock toggle. */
+  onSettings(listener: (settings: BloopSettings) => void): Promise<() => void> {
+    return subscribe<BloopSettings>(EVENT_SETTINGS, mockListeners.settings, listener);
+  },
+
+  onCommand(listener: (command: AnimationCommand) => void): Promise<() => void> {
+    return subscribe<AnimationCommand>(EVENT_COMMAND, mockListeners.command, listener);
+  },
+
+  onMedia(listener: (media: MediaInfo) => void): Promise<() => void> {
+    return subscribe<MediaInfo>(EVENT_MEDIA, mockListeners.media, listener);
+  },
+
+  onNotification(listener: (notification: NotificationInfo) => void): Promise<() => void> {
+    return subscribe<NotificationInfo>(EVENT_NOTIFICATION, mockListeners.notification, listener);
+  },
+
+  onNotifications(listener: (notifications: NotificationEntry[]) => void): Promise<() => void> {
+    return subscribe<NotificationEntry[]>(EVENT_NOTIFICATIONS, mockListeners.notifications, listener);
+  },
+
+  onBattery(listener: (battery: BatteryInfo) => void): Promise<() => void> {
+    return subscribe<BatteryInfo>(EVENT_BATTERY, mockListeners.battery, listener);
+  },
+
+  onHardware(listener: (hardware: HardwareInfo) => void): Promise<() => void> {
+    return subscribe<HardwareInfo>(EVENT_HARDWARE, mockListeners.hardware, listener);
+  },
+
+  onDevices(listener: (devices: DeviceInfo) => void): Promise<() => void> {
+    return subscribe<DeviceInfo>(EVENT_DEVICES, mockListeners.devices, listener);
+  },
+
+  onGame(listener: (game: GameInfo) => void): Promise<() => void> {
+    return subscribe<GameInfo>(EVENT_GAME, mockListeners.game, listener);
+  },
+
+  onEye(listener: (eye: EyeVector) => void): Promise<() => void> {
+    return subscribe<EyeVector>(EVENT_EYE, mockListeners.eye, listener);
+  },
+};

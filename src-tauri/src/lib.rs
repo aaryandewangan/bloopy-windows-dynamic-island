@@ -1,0 +1,195 @@
+//! Prevents an additional console window on Windows in release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent, Wry};
+
+use crate::commands::settings::SETTINGS_EVENT;
+use crate::core::config::{load_settings, save_settings, ISLAND_LABEL};
+use crate::core::state::AppState;
+
+/// Tray checkbox mirroring `compact_locked`, kept in sync from `island`.
+static TRAY_LOCK_ITEM: Mutex<Option<CheckMenuItem<Wry>>> = Mutex::new(None);
+
+mod behavior;
+mod commands;
+mod core;
+mod integrations;
+mod island;
+mod platform;
+
+pub fn run() {
+    // Elevated helper mode launched by the logon scheduled task; it never
+    // creates windows or runs the Tauri app.
+    if std::env::args().any(|arg| arg == "--fps-helper") {
+        integrations::fps::run_helper();
+        return;
+    }
+
+    tauri::Builder::default()
+        // Local-only UI: let the camera and microphone tester panels open the
+        // default devices through WebView2 without an extra browser prompt.
+        // Every other web permission keeps the platform default.
+        .on_permission_request(|_, kind| {
+            use tauri::webview::{PermissionKind, PermissionResponse};
+            match kind {
+                PermissionKind::Microphone | PermissionKind::Camera => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            }
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let settings = load_settings(&handle);
+
+            // Seed the RNG from the wall clock so every launch has its own
+            // spontaneous rhythm; tests use fixed seeds instead.
+            let seed = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_nanos() as u64)
+                .unwrap_or(0x5EED);
+            let state = Arc::new(AppState::new(settings, seed));
+            app.manage(state.clone());
+
+            island::setup(&handle)?;
+            setup_tray(&handle)?;
+            // A locked pill starts as a click-through overlay right away.
+            island::apply_overlay_mode(&handle, &state);
+            // WebView2/tao finish styling the window just after setup and can
+            // reset the extended style, so re-apply once the window is live.
+            let overlay_handle = handle.clone();
+            let _ = std::thread::Builder::new()
+                .name("bloop-overlay-reapply".into())
+                .spawn(move || {
+                    for delay in [350_u64, 900, 1800] {
+                        std::thread::sleep(Duration::from_millis(delay));
+                        let state = overlay_handle.state::<Arc<AppState>>();
+                        island::apply_overlay_mode(&overlay_handle, &state);
+                    }
+                });
+
+            // First tick puts the engine into its resting state right away so
+            // the snapshot already contains a command for the first frame.
+            behavior::tick(&handle, &state);
+            behavior::spawn_ticker(handle.clone(), state.clone());
+            integrations::media::spawn_watcher(handle.clone(), state.clone());
+            integrations::notifications::spawn_watcher(handle.clone(), state.clone());
+            integrations::battery::spawn_watcher(handle.clone(), state.clone());
+            integrations::hardware::spawn_watcher(handle.clone(), state.clone());
+            integrations::game::spawn_watcher(handle.clone(), state.clone());
+            integrations::fps::spawn_watcher(handle.clone(), state.clone());
+            integrations::devices::spawn_watcher(handle.clone(), state.clone());
+            integrations::cursor::spawn_watcher(handle.clone(), state.clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::island::get_snapshot,
+            commands::island::interaction,
+            commands::island::set_expanded,
+            commands::island::set_compact_size,
+            commands::island::move_island,
+            commands::island::finish_island_move,
+            commands::island::reset_island_position,
+            commands::island::media_control,
+            commands::island::set_mic_muted,
+            commands::notifications::open_notification,
+            commands::notifications::dismiss_notification,
+            commands::notifications::clear_notifications,
+            commands::fps::fps_capture_status,
+            commands::fps::set_fps_capture,
+            commands::settings::update_settings,
+        ])
+        .build(tauri::generate_context!())
+        .expect("failed to build Bloop")
+        .run(|app, event| {
+            if let RunEvent::Ready = event {
+                // Applied once the event loop is live, after tauri has finished
+                // configuring the window (later style writes would undo it).
+                let state = app.state::<Arc<AppState>>();
+                island::apply_overlay_mode(app, &state);
+            }
+            if let RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::ScaleFactorChanged { .. },
+                ..
+            } = event
+            {
+                // Keep the island centered and correctly sized when Windows
+                // scaling changes (for example when moved to another monitor).
+                if label == ISLAND_LABEL {
+                    island::resync(app);
+                }
+            }
+        });
+}
+
+/// A tray icon provides the only way to quit Bloop, since the island window has
+/// no title bar and is intentionally not closable.
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let locked = app
+        .state::<Arc<AppState>>()
+        .settings
+        .lock()
+        .unwrap()
+        .compact_locked;
+    let lock = CheckMenuItem::with_id(
+        app,
+        "lock_pill",
+        "Lock pill (click-through overlay)",
+        true,
+        locked,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Bloop", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&lock, &quit])?;
+    *TRAY_LOCK_ITEM.lock().unwrap() = Some(lock);
+
+    let mut builder = TrayIconBuilder::with_id("bloop")
+        .tooltip("Bloop")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, event| {
+            if event.id() == "quit" {
+                app.exit(0);
+            } else if event.id() == "lock_pill" {
+                toggle_compact_lock(app);
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
+/// Flips the compact-pill lock from the tray menu, persists it, tells the
+/// frontend and applies (or clears) click-through immediately.
+///
+/// The tray is the way back out of a locked pill: while locked the island is a
+/// pure overlay, so the pill's own padlock cannot be clicked.
+fn toggle_compact_lock(app: &AppHandle) {
+    let state = app.state::<Arc<AppState>>();
+    let mut next = state.settings.lock().unwrap().clone();
+    next.compact_locked = !next.compact_locked;
+    let next = next.sanitized();
+    if let Err(error) = save_settings(app, &next) {
+        eprintln!("failed to save compact lock setting: {error}");
+        return;
+    }
+    *state.settings.lock().unwrap() = next.clone();
+    state.engine.lock().unwrap().apply_settings(next.clone());
+    let _ = app.emit(SETTINGS_EVENT, &next);
+    island::apply_overlay_mode(app, &state);
+}
+
+/// Keeps the tray checkbox in sync when the lock is changed from the UI.
+pub fn sync_tray_lock(locked: bool) {
+    if let Some(item) = TRAY_LOCK_ITEM.lock().unwrap().as_ref() {
+        let _ = item.set_checked(locked);
+    }
+}

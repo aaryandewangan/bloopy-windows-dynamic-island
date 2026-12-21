@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sparse package manifest for Bloop.
+
+  Registering this manifest with
+      Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <folder with Bloop.exe>
+  gives release\Bloop.exe a Windows app identity without moving the exe. The
+  identity is what lets Bloop ask Windows for notification access
+  (userNotificationListener capability) — unpackaged apps cannot.
+
+  The files referenced below (Bloop.exe and Assets\*.png) are resolved from
+  the external location, not from the manifest's folder, so the manifest and
+  Assets\ must be copied next to Bloop.exe (notifications-setup.cmd does this).
+
+  This manifest is for per-user development / sideload testing. The Store
+  package is described in README.md ("Notifications").
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 rescap">
+
+  <Identity
+    Name="Bloop.Desktop"
+    Publisher="CN=Bloop"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Bloop</DisplayName>
+    <PublisherDisplayName>Bloop</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="Bloop"
+      Executable="Bloop.exe"
+      uap10:RuntimeBehavior="win32App"
+      uap10:TrustLevel="mediumIL">
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="Bloop"
+        Description="A little life on your desktop."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <uap3:Capability Name="userNotificationListener" />
+  </Capabilities>
+</Package>

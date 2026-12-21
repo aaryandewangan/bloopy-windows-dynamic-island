@@ -1,0 +1,452 @@
+/*
+ * Dedicated visi editor page (Settings → visi character). Sits inside the
+ * expanded panel's page stage instead of the Settings scroll view: preview and
+ * feeling/activity controls on the left, every visi option on the right.
+ */
+
+.page-stage > .visi-editor {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.panel__viewport .panel__body--editor {
+  padding: 2px 14px 12px 16px;
+}
+
+.panel__heading-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.panel__back {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  margin-left: -4px;
+}
+
+.visi-editor {
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.visi-editor__side {
+  flex: none;
+  width: 212px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px 10px;
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(180px 140px at 50% 18%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%),
+    rgba(255, 255, 255, 0.045);
+}
+
+.visi-editor__stage {
+  flex: none;
+  width: 100%;
+  height: 146px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  /* No border or background box around the mascot: it floats on the editor. */
+}
+
+.visi-editor__stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.visi-editor__caption {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.visi-editor__caption strong {
+  font-size: 10.5px;
+  font-weight: 680;
+  line-height: 1.3;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visi-editor__caption span {
+  font-size: 8.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visi-editor__section-label {
+  flex: none;
+  margin-top: 1px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.visi-feelings {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.visi-mini-row {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.visi-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 23px;
+  margin: 0;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink-dim);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease,
+    box-shadow 130ms ease,
+    transform 120ms ease;
+}
+
+.visi-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.visi-chip:active {
+  transform: scale(0.96);
+}
+
+.visi-chip[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 56%, transparent);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.visi-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 1px;
+}
+
+.visi-chip--feeling {
+  height: 22px;
+  padding: 0 4px;
+  font-size: 8.5px;
+}
+
+.visi-chip--small {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 8.5px;
+}
+
+.visi-chip--mini {
+  flex: 1 1 0;
+  height: 22px;
+  padding: 0 2px;
+  font-size: 8px;
+}
+
+.visi-chip--accent {
+  flex: 1.55 1 0;
+}
+
+.visi-editor__controls {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 3px;
+  scrollbar-gutter: stable;
+}
+
+.visi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 10px;
+}
+
+.visi-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visi-card__title {
+  font-size: 11.5px;
+  font-weight: 680;
+  letter-spacing: -0.005em;
+  color: #ffffff;
+}
+
+.visi-card__hint {
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.visi-field--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visi-field__label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.visi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.visi-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.visi-toggle-row,
+.visi-colour-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.055);
+}
+
+.visi-toggle-row__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.visi-colour-row__controls {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.visi-colour {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    transform 120ms ease,
+    border-color 140ms ease;
+}
+
+.visi-colour:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: translateY(-1px);
+}
+
+.visi-colour::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.visi-colour::-webkit-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+
+.visi-colour::-moz-color-swatch {
+  border: 0;
+  border-radius: 6px;
+}
+
+.visi-colour:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 2px;
+}
+
+.visi-colour__hex {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-dim);
+}
+
+.visi-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.visi-feeling-colour {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.visi-select {
+  height: 25px;
+  min-width: 130px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.visi-select:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.visi-select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 1px;
+}
+
+.visi-select option {
+  background: #13171b;
+  color: #ffffff;
+}
+
+.visi-palette-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.visi-palette-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-faint);
+}
+
+.visi-palette-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.visi-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.visi-card--footer {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.visi-card__footer-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.visi-teaser__row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 0 1px;
+}
+
+.visi-teaser__row .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-height: 430px) {
+  .visi-editor__stage {
+    height: 122px;
+  }
+}

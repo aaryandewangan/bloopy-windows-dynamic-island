@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useRef } from "react";
+
+import { useLyrics, usePlaybackPosition, formatClockMs } from "../../hooks/useLyrics";
+import { useNow } from "../../hooks/useNow";
+import type {
+  AnimationCommand,
+  EyeVector,
+  MediaAction,
+  MediaInfo,
+} from "../../services/bridge";
+import { activeLineIndex } from "../../services/lyrics";
+import { useMediaArt } from "../../services/mediaArt";
+import { MediaArtBackdrop } from "../MediaArtBackdrop";
+import { Blob } from "../Blob";
+import { Icon } from "../icons";
+
+interface MediaPanelProps {
+  command: AnimationCommand;
+  media: MediaInfo;
+  eye: EyeVector | null;
+  onControl: (action: MediaAction) => void;
+}
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+/** Now Playing: media transport plus synced lyrics side by side. */
+export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) {
+  const hasTrack = media.has_session && media.title.trim().length > 0;
+  const playing = media.playing;
+  const position = usePlaybackPosition(media);
+  const now = useNow(1000);
+  const lyrics = useLyrics(media);
+  const result = lyrics.result;
+  const activeIndex = result?.kind === "synced" ? activeLineIndex(result.lines, position) : -1;
+  const activeLine = activeIndex >= 0 && result?.kind === "synced" ? result.lines[activeIndex] : null;
+  const activeRef = useRef<HTMLParagraphElement | null>(null);
+  const lines = useMemo(() => (result?.kind === "synced" ? result.lines : []), [result]);
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [activeIndex]);
+
+  const progress =
+    media.duration_ms > 0 ? Math.max(0, Math.min(100, (position / media.duration_ms) * 100)) : 0;
+  const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  const art = useMediaArt(media);
+
+  return (
+    <div className="view view--media">
+      <div className="media-layout">
+        <section className="media-player card">
+          <MediaArtBackdrop art={art} playing={media.playing} />
+          <div className="media-player__top">
+            <div className="media-player__blob">
+              <Blob
+                mood={command.state}
+                animation={command.animation}
+                nonce={command.nonce}
+                size="hero"
+                eye={eye}
+              />
+            </div>
+            <div className="media-player__meta">
+              <span className="eyebrow">{hasTrack ? "Now playing" : "Media session"}</span>
+              <span className="media-player__title">{hasTrack ? media.title : "Nothing playing"}</span>
+              <span className="media-player__artist">
+                {hasTrack
+                  ? `${media.artist || "Unknown artist"}${media.album ? ` · ${media.album}` : ""}`
+                  : "Start a track in any media app and Bloop picks it up."}
+              </span>
+            </div>
+            <span className="pill media-player__state" data-live={playing}>
+              <span className="pill__dot" aria-hidden="true" />
+              {playing ? "Playing" : hasTrack ? "Paused" : "Idle"}
+            </span>
+          </div>
+
+          <div className="media-transport">
+            <div className="now-controls" role="group" aria-label="Playback controls">
+              <button type="button" className="now-controls__btn" aria-label="Previous track" disabled={!hasTrack} onClick={() => onControl("prev")}>
+                <Icon name="prev" size={15} />
+              </button>
+              <button type="button" className="now-controls__btn now-controls__btn--primary" aria-label={playing ? "Pause" : "Play"} disabled={!hasTrack} onClick={() => onControl("toggle")}>
+                <Icon name={playing ? "pause" : "play"} size={17} />
+              </button>
+              <button type="button" className="now-controls__btn" aria-label="Next track" disabled={!hasTrack} onClick={() => onControl("next")}>
+                <Icon name="next" size={15} />
+              </button>
+              <button
+                type="button"
+                className="now-controls__btn now-controls__btn--loop"
+                data-active={media.repeat === "track" || media.repeat === "list"}
+                aria-pressed={media.repeat === "track" || media.repeat === "list"}
+                aria-label={media.repeat === "track" || media.repeat === "list" ? "Turn repeat off" : "Repeat track"}
+                title={media.repeat === "track" || media.repeat === "list" ? "Repeat on" : "Repeat track"}
+                disabled={!hasTrack}
+                onClick={() => onControl("repeat")}
+              >
+                <Icon name="loop" size={15} />
+              </button>
+            </div>
+            <div className="media-progress">
+              <div className="progress__bar" data-indeterminate={false}>
+                <span className="progress__fill" style={{ width: `${progress}%` }} />
+              </div>
+              <div className="progress__times">
+                <span>{hasTrack ? formatClockMs(position) : "0:00"}</span>
+                <span>{media.duration_ms > 0 ? formatClockMs(media.duration_ms) : "—:—"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="media-player__foot">
+            <span className="media-chip"><Icon name="clock" size={12} /> {clock}</span>
+            <span className="media-chip"><Icon name="media" size={12} /> {hasTrack ? "Windows media session" : "No active session"}</span>
+            <span className="media-chip"><Icon name="lyrics" size={12} /> LRCLIB</span>
+          </div>
+        </section>
+
+        <section className="lyrics-pane card" aria-label="Live lyrics">
+          <header className="lyrics-pane__head">
+            <div className="lyrics-pane__title">
+              <span className="eyebrow">Live lyrics</span>
+              <span className="lyrics-pane__track">{hasTrack ? media.title : "Nothing playing"}</span>
+            </div>
+            <button type="button" className="icon-btn icon-btn--sm" aria-label="Reload lyrics" title="Reload lyrics" disabled={!hasTrack} onClick={lyrics.reload}>
+              <Icon name="refresh" size={14} />
+            </button>
+          </header>
+
+          {!hasTrack ? (
+            <div className="lyrics-empty">
+              <span className="empty__icon"><Icon name="lyrics" size={22} /></span>
+              <strong>Nothing playing</strong>
+              <span>Play a track and its synced lyrics appear here, line by line.</span>
+            </div>
+          ) : lyrics.status === "loading" ? (
+            <div className="lyrics-empty">
+              <span className="spinner" aria-hidden="true" />
+              <strong>Looking up lyrics…</strong>
+              <span>Searching LRCLIB for this track.</span>
+            </div>
+          ) : lyrics.status === "error" ? (
+            <div className="lyrics-empty">
+              <span className="empty__icon empty__icon--error"><Icon name="alert" size={20} /></span>
+              <strong>Lyrics unavailable</strong>
+              <span>{lyrics.error}</span>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={lyrics.reload}>
+                <Icon name="refresh" size={13} /> Try again
+              </button>
+            </div>
+          ) : result?.kind === "none" ? (
+            <div className="lyrics-empty">
+              <span className="empty__icon">
+                <Icon name={result.instrumental ? "sparkles" : "lyrics"} size={22} />
+              </span>
+              <strong>{result.instrumental ? "Instrumental track" : "No lyrics found"}</strong>
+              <span>
+                {result.instrumental
+                  ? "LRCLIB marks this track as instrumental — enjoy the music."
+                  : "LRCLIB has no lyrics for this track. It may be a remix, a short clip or a local file."}
+              </span>
+            </div>
+          ) : result?.kind === "plain" ? (
+            <div className="lyrics-plain">
+              <p className="lyrics-plain__text">{result.plain}</p>
+            </div>
+          ) : (
+            <>
+              <div className="lyrics-now">
+                <span className="lyrics-now__tag">Now</span>
+                <span className="lyrics-now__text">{activeLine ? activeLine.text : "Instrumental intro"}</span>
+              </div>
+              <div className="lyrics-scroll">
+                {lines.map((line, index) => {
+                  const active = index === activeIndex;
+                  return (
+                    <p
+                      key={`${line.timeMs}-${index}`}
+                      ref={active ? activeRef : undefined}
+                      className={`lyric-row${active ? " lyric-row--active" : ""}${index < activeIndex ? " lyric-row--past" : ""}`}
+                    >
+                      <span className="lyric-row__time">{formatClockMs(line.timeMs)}</span>
+                      <span className="lyric-row__text">{line.text}</span>
+                    </p>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+      <p className="footnote">
+        Transport uses Windows System Media Transport Controls. Synced lyrics come from LRCLIB
+        and highlight with playback; only the track title/artist is sent.
+      </p>
+    </div>
+  );
+}
