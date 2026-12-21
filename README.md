@@ -1,11 +1,30 @@
 # Bloop
 
+<p align="center">
+  <img src="store-assets/logo/bloop-logo-300.png" alt="Bloop logo" width="180" />
+</p>
+
 > A little life on your desktop.
 
 Bloop is an animated desktop companion for Windows 11. It lives in a small
 floating pill pinned to the top center of the screen (in the spirit of Apple's
 Dynamic Island): a little blob character hangs out there, reacts to what you do
 and what's playing, and expands into a control panel when clicked.
+
+**Download:** grab the latest portable build (Windows x64) from
+[Releases](https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest).
+
+## Screenshots
+
+| Home | Performance |
+| :---: | :---: |
+| ![Home](store-assets/screenshots/01-home.png) | ![Performance](store-assets/screenshots/02-music-and-performance.png) |
+| **Make it yours** | **Privacy** |
+| ![Settings](store-assets/screenshots/03-make-it-yours.png) | ![Privacy](store-assets/screenshots/04-privacy.png) |
+| **Gaming overlay** | |
+| ![Gaming overlay](store-assets/screenshots/05-game-overlay.png) | |
+
+*Screenshots use sample data (game "Starfall Arena", London weather).*
 
 ## Bloop character and editor
 
