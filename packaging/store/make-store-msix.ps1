@@ -27,7 +27,7 @@ param(
     # Must match the app name reserved in Partner Center (Package/Properties/DisplayName).
     [string]$DisplayName = "Bloop",
 
-    [string]$Version = "0.1.0.0",
+    [string]$Version = "0.2.0.0",
 
     [string]$ReleaseDir = "",
 
@@ -37,7 +37,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
-    throw "Version must have four numeric parts, for example 0.1.0.0."
+    throw "Version must have four numeric parts, for example 0.2.0.0."
 }
 $IdentityName = $IdentityName.Trim()
 $Publisher = $Publisher.Trim()
@@ -114,7 +114,7 @@ $manifest = $manifest.Replace("__IDENTITY_NAME__", (Escape-Xml $IdentityName))
 $manifest = $manifest.Replace("__PUBLISHER_DN__", (Escape-Xml $Publisher))
 $manifest = $manifest.Replace("__PUBLISHER_DISPLAY_NAME__", (Escape-Xml $PublisherDisplayName))
 $manifest = $manifest.Replace("__DISPLAY_NAME__", (Escape-Xml $DisplayName))
-$manifest = $manifest.Replace('Version="0.1.0.0"', ('Version="{0}"' -f $Version))
+$manifest = $manifest.Replace("__VERSION__", $Version)
 if ($manifest -match '__[A-Z_]+__') {
     throw "The manifest template still contains an unreplaced placeholder."
 }

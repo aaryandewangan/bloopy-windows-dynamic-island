@@ -796,12 +796,13 @@ export function SettingsPanel({
       <section className="settings-card card">
         <header className="settings-card__head">
           <span className="settings-card__title">About &amp; data</span>
-          <span className="settings-card__hint">Bloop 0.1.0 · local-first</span>
+          <span className="settings-card__hint">Bloop 0.2.0 · local-first</span>
         </header>
         <p className="about-text">
           Bloop is a small desktop companion written in Rust and React. Media, battery,
           notifications and mic/camera usage come from Windows itself; CPU, memory and disk are live
-          Win32 counters, and GPU load/heat/VRAM come from nvidia-smi when available. Weather uses
+          Win32 counters; GPU load and VRAM come from nvidia-smi or Windows GPU
+          counters, and GPU heat comes from nvidia-smi. Weather uses
           Open-Meteo plus IP geolocation (geojs.io, falling back to ipinfo.io); lyrics come from
           LRCLIB. The game HUD detects games from their windows, starts automatically, and never
           injects into them — FPS stays “—” until an external frame counter is available. Camera and

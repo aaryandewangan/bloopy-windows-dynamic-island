@@ -549,7 +549,7 @@ if (mockQuery.has("notifications")) {
     entry("1:1", "Slack", "com.slack", "Design standup", "Starts in 10 minutes — join #design.", 60_000),
     entry("2:2", "Slack", "com.slack", "Maya", "Can you review the new onboarding copy?", 6 * 60_000),
     entry("3:3", "Discord", "com.discord", "Aaryan", "gg, one more game?", 14 * 60_000),
-    entry("4:4", "Slack", "com.slack", "#releases", "Bloop 0.1.0 is live.", 25 * 60_000),
+    entry("4:4", "Slack", "com.slack", "#releases", "Bloop 0.2.0 is live.", 25 * 60_000),
   ];
 }
 

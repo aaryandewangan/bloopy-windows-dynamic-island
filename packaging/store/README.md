@@ -58,7 +58,7 @@ Store.
 - Requires `makeappx.exe` from the Windows SDK. The script looks on `PATH` and
   in `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere,
   pass `-MakeAppx "C:\path\to\makeappx.exe"`.
-- `-Version 0.1.0.0` is the default. For every later submission, pass a higher
+- `-Version 0.2.0.0` is the default. For every later submission, pass a higher
   version (for example `-Version 0.1.1.0`); the Store rejects a version that is
   not greater than the last published one.
 - The output `out\Bloop_<version>_x64.msix` is unsigned on purpose. Upload it

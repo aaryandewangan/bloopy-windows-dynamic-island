@@ -1,6 +1,6 @@
 [package]
 name = "bloop"
-version = "0.1.0"
+version = "0.2.0"
 description = "Bloop - a little life on your desktop."
 authors = ["Bloop"]
 edition = "2021"
