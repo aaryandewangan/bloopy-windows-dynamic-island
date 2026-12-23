@@ -89,6 +89,8 @@ interface ExpandedPanelProps {
   onMicMuted: (muted: boolean) => void;
   onDismissNotification: (id: string) => void;
   onClearNotifications: () => void;
+  onSnoozeNotification: (id: string, minutes: number) => void;
+  onUnsnoozeNotification: (id: string) => void;
   onSettings: (patch: Partial<BloopSettings>) => void;
   onCollapse: () => void;
 }
@@ -126,6 +128,8 @@ export function ExpandedPanel({
   onMicMuted,
   onDismissNotification,
   onClearNotifications,
+  onSnoozeNotification,
+  onUnsnoozeNotification,
   onSettings,
   onCollapse,
 }: ExpandedPanelProps) {
@@ -397,6 +401,8 @@ export function ExpandedPanel({
             command={command}
             media={media}
             eye={settings.eye_tracking ? eye : null}
+            settings={settings}
+            onSettings={onSettings}
             onControl={onControl}
           />
         );
@@ -426,6 +432,7 @@ export function ExpandedPanel({
             game={game}
             battery={battery}
             settings={settings}
+            onSettings={onSettings}
           />
         );
         break;
@@ -435,6 +442,8 @@ export function ExpandedPanel({
             notifications={notifications}
             onDismiss={onDismissNotification}
             onClearAll={onClearNotifications}
+            onSnooze={onSnoozeNotification}
+            onUnsnooze={onUnsnoozeNotification}
           />
         );
         break;

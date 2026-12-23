@@ -112,6 +112,8 @@ export function Island() {
     setMicMuted,
     dismissNotification,
     clearNotifications,
+    snoozeNotification,
+    unsnoozeNotification,
     updateSettings,
   } = bloop;
   const now = useNow(1000);
@@ -138,8 +140,11 @@ export function Island() {
   const gameElapsed = gameHud ? Math.max(0, now.getTime() - game.detected_at_ms) : 0;
   const gameTimer = formatGameTime(gameElapsed);
   const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+  // A saved per-game profile overrides the global HUD stats for that game.
+  const gameProfile = game.exe ? settings.game_hud_profiles[game.exe.toLowerCase()] : undefined;
+  const hudStatIds = gameProfile ?? settings.game_hud_stats;
   const hudStats = gameHud
-    ? settings.game_hud_stats
+    ? hudStatIds
         .map((id) => statFor(id, hardware, clock))
         .filter((stat): stat is NonNullable<typeof stat> => stat !== null)
     : [];
@@ -180,18 +185,29 @@ export function Island() {
   const hudFpsHistory = hardwareHistory
     .map((sample) => sample.fps)
     .filter((value): value is number => value != null && Number.isFinite(value));
+  const frameTimes = hardware.frame_times_ms ?? [];
+  const hudFpsLow = hardware.fps_low;
   const hudGraph =
-    hudFpsHistory.length >= 2
+    frameTimes.length >= 2
       ? {
-          values: hudFpsHistory,
+          values: frameTimes,
           color: "#c9b8ff",
-          max: Math.max(60, Math.ceil(Math.max(...hudFpsHistory) / 30) * 30),
+          max: Math.max(33.3, Math.ceil(Math.max(...frameTimes) / 10) * 10),
+          title: `Live frame-time graph (ms, lower is smoother)${hudFpsLow != null ? ` · 1% low ${Math.round(hudFpsLow)} FPS` : ""}`,
         }
-      : {
-          values: hardwareHistory.map((sample) => sample.cpu_percent),
-          color: "var(--accent)",
-          max: 100,
-        };
+      : hudFpsHistory.length >= 2
+        ? {
+            values: hudFpsHistory,
+            color: "#c9b8ff",
+            max: Math.max(60, Math.ceil(Math.max(...hudFpsHistory) / 30) * 30),
+            title: "Live frame-rate graph",
+          }
+        : {
+            values: hardwareHistory.map((sample) => sample.cpu_percent),
+            color: "var(--accent)",
+            max: 100,
+            title: "Live CPU load graph (enable FPS capture for frame-time graph)",
+          };
   const hasTrack = Boolean(media.title && media.title.trim());
   const repeatOn = media.repeat === "track" || media.repeat === "list";
   const showPillChrome = compactMode === "pill" || compactMode === "hud";
@@ -466,14 +482,7 @@ export function Island() {
                   ))}
                 </div>
               </div>
-              <div
-                className="compact__game-graph"
-                title={
-                  hudFpsHistory.length >= 2
-                    ? "Live frame-rate graph"
-                    : "Live CPU load graph (enable FPS capture for frame-rate graph)"
-                }
-              >
+              <div className="compact__game-graph" title={hudGraph.title}>
                 <Sparkline
                   values={hudGraph.values}
                   color={hudGraph.color}
@@ -749,6 +758,8 @@ export function Island() {
             onMicMuted={setMicMuted}
             onDismissNotification={dismissNotification}
             onClearNotifications={clearNotifications}
+            onSnoozeNotification={snoozeNotification}
+            onUnsnoozeNotification={unsnoozeNotification}
             onSettings={updateSettings}
             onCollapse={toggle}
           />

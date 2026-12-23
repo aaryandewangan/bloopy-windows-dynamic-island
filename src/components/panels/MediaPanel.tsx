@@ -5,6 +5,7 @@ import { useNow } from "../../hooks/useNow";
 import {
   bridge,
   type AnimationCommand,
+  type BloopSettings,
   type EyeVector,
   type MediaAction,
   type MediaInfo,
@@ -21,7 +22,18 @@ interface MediaPanelProps {
   command: AnimationCommand;
   media: MediaInfo;
   eye: EyeVector | null;
+  settings: BloopSettings;
+  onSettings: (patch: Partial<BloopSettings>) => void;
   onControl: (action: MediaAction) => void;
+}
+
+const LYRICS_OFFSET_STEP_MS = 250;
+const LYRICS_OFFSET_LIMIT_MS = 10_000;
+
+function formatLyricsOffset(offsetMs: number): string {
+  if (offsetMs === 0) return "Sync 0.0s";
+  const seconds = Math.abs(offsetMs) / 1000;
+  return `Sync ${offsetMs > 0 ? "+" : "−"}${seconds.toFixed(2)}s`;
 }
 
 function pad2(value: number): string {
@@ -29,14 +41,24 @@ function pad2(value: number): string {
 }
 
 /** Now Playing: media transport plus synced lyrics side by side. */
-export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) {
+export function MediaPanel({ command, media, eye, settings, onSettings, onControl }: MediaPanelProps) {
   const hasTrack = media.has_session && media.title.trim().length > 0;
   const playing = media.playing;
   const position = usePlaybackPosition(media);
   const now = useNow(1000);
   const lyrics = useLyrics(media);
   const result = lyrics.result;
-  const activeIndex = result?.kind === "synced" ? activeLineIndex(result.lines, position) : -1;
+  // Positive offset delays lyric highlighting (lines wait longer to advance).
+  const lyricsOffset = settings.lyrics_offset_ms ?? 0;
+  const activeIndex =
+    result?.kind === "synced" ? activeLineIndex(result.lines, position - lyricsOffset) : -1;
+  const shiftLyrics = (deltaMs: number) => {
+    const next = Math.max(
+      -LYRICS_OFFSET_LIMIT_MS,
+      Math.min(LYRICS_OFFSET_LIMIT_MS, lyricsOffset + deltaMs),
+    );
+    if (next !== lyricsOffset) onSettings({ lyrics_offset_ms: next });
+  };
   const activeLine = activeIndex >= 0 && result?.kind === "synced" ? result.lines[activeIndex] : null;
   const activeRef = useRef<HTMLParagraphElement | null>(null);
   const lines = useMemo(() => (result?.kind === "synced" ? result.lines : []), [result]);
@@ -177,9 +199,49 @@ export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) 
               <span className="eyebrow">Live lyrics</span>
               <span className="lyrics-pane__track">{hasTrack ? media.title : "Nothing playing"}</span>
             </div>
-            <button type="button" className="icon-btn icon-btn--sm" aria-label="Reload lyrics" title="Reload lyrics" disabled={!hasTrack} onClick={lyrics.reload}>
-              <Icon name="refresh" size={14} />
-            </button>
+            <div className="lyrics-pane__tools">
+              <div
+                className="lyrics-offset"
+                role="group"
+                aria-label="Lyrics timing offset"
+                title="Sync offset: + delays lyric highlighting when lines run ahead of the audio, − makes them earlier. Saves automatically."
+              >
+                <button
+                  type="button"
+                  className="lyrics-offset__step"
+                  aria-label="Make lyrics earlier by 0.25 seconds"
+                  title="Lyrics earlier (−0.25 s)"
+                  disabled={lyricsOffset <= -LYRICS_OFFSET_LIMIT_MS}
+                  onClick={() => shiftLyrics(-LYRICS_OFFSET_STEP_MS)}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="lyrics-offset__value"
+                  data-shifted={lyricsOffset !== 0}
+                  aria-label="Reset lyrics offset"
+                  title={lyricsOffset === 0 ? "Lyrics are in sync" : "Click to reset offset to 0"}
+                  disabled={lyricsOffset === 0}
+                  onClick={() => onSettings({ lyrics_offset_ms: 0 })}
+                >
+                  {formatLyricsOffset(lyricsOffset)}
+                </button>
+                <button
+                  type="button"
+                  className="lyrics-offset__step"
+                  aria-label="Delay lyrics by 0.25 seconds"
+                  title="Lyrics later (+0.25 s)"
+                  disabled={lyricsOffset >= LYRICS_OFFSET_LIMIT_MS}
+                  onClick={() => shiftLyrics(LYRICS_OFFSET_STEP_MS)}
+                >
+                  +
+                </button>
+              </div>
+              <button type="button" className="icon-btn icon-btn--sm" aria-label="Reload lyrics" title="Reload lyrics" disabled={!hasTrack} onClick={lyrics.reload}>
+                <Icon name="refresh" size={14} />
+              </button>
+            </div>
           </header>
 
           {!hasTrack ? (
@@ -246,7 +308,8 @@ export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) 
       </div>
       <p className="footnote">
         Transport uses Windows System Media Transport Controls. Synced lyrics come from LRCLIB
-        and highlight with playback; only the track title/artist is sent.
+        and highlight with playback; only the track title/artist is sent. The sync offset is saved,
+        and fetched lyrics are cached on this PC for offline reuse.
       </p>
     </div>
   );

@@ -41,6 +41,10 @@ pub struct NotificationEntry {
     pub body: String,
     /// UNIX epoch milliseconds; 0 when Windows did not report a time.
     pub created_at_ms: u64,
+    /// UNIX epoch milliseconds until which Bloop hides this notification, or
+    /// 0 when it is not snoozed. Snoozing never removes it from Windows.
+    #[serde(default)]
+    pub snoozed_until_ms: u64,
 }
 
 /// Maximum notifications kept for the Notifications page.
@@ -206,7 +210,31 @@ fn entry_from_toast(toast: &Toast) -> NotificationEntry {
         title: toast.info.title.clone(),
         body: toast.info.body.clone(),
         created_at_ms: unix_ms.max(0) as u64,
+        snoozed_until_ms: 0,
     }
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Applies active snoozes to freshly read entries and drops expired or
+/// orphaned snoozes. Snoozed entries stay in the list (newest-first) marked
+/// with `snoozed_until_ms`; the UI separates them.
+fn apply_snoozes(
+    mut entries: Vec<NotificationEntry>,
+    snoozed: &mut std::collections::BTreeMap<String, u64>,
+    now: u64,
+) -> Vec<NotificationEntry> {
+    let present: HashSet<String> = entries.iter().map(|entry| entry.id.clone()).collect();
+    snoozed.retain(|id, until| *until > now && present.contains(id));
+    for entry in &mut entries {
+        entry.snoozed_until_ms = snoozed.get(&entry.id).copied().unwrap_or(0);
+    }
+    entries
 }
 
 /// Builds the newest-first notification list, capped at [`MAX_NOTIFICATIONS`].
@@ -326,6 +354,10 @@ fn run_windows(app: AppHandle, state: Arc<AppState>, dismiss_rx: Receiver<Dismis
                 }
                 seen = Some(toast_keys(&current));
                 let entries = notification_entries(&current);
+                let entries = {
+                    let mut snoozed = state.notification_snoozed.lock().unwrap();
+                    apply_snoozes(entries, &mut snoozed, now_ms())
+                };
                 if entries != last_published {
                     *state.notifications.lock().unwrap() = entries.clone();
                     let _ = app.emit(NOTIFICATIONS_EVENT, &entries);
@@ -572,6 +604,27 @@ mod tests {
         assert_eq!(wait_for_dismiss(&rx, Duration::from_millis(1)), Some(DismissRequest::One(3)));
         assert_eq!(wait_for_dismiss(&rx, Duration::from_millis(1)), Some(DismissRequest::All));
         assert_eq!(wait_for_dismiss(&rx, Duration::from_millis(1)), None);
+    }
+
+    #[test]
+    fn snoozed_entries_are_marked_until_expiry() {
+        let mut snoozed = std::collections::BTreeMap::new();
+        snoozed.insert("1:10".to_string(), 5_000);
+        snoozed.insert("2:20".to_string(), 500); // already expired
+        snoozed.insert("gone:30".to_string(), 9_000); // no longer in the list
+        let entries = vec![
+            NotificationEntry { id: "1:10".into(), title: "one".into(), ..Default::default() },
+            NotificationEntry { id: "2:20".into(), title: "two".into(), ..Default::default() },
+        ];
+        let out = apply_snoozes(entries, &mut snoozed, 1_000);
+        assert_eq!(out[0].snoozed_until_ms, 5_000);
+        assert_eq!(out[1].snoozed_until_ms, 0);
+        assert_eq!(snoozed.len(), 1);
+        assert!(snoozed.contains_key("1:10"));
+        // Once the snooze passes the entry becomes active again and is pruned.
+        let out = apply_snoozes(out, &mut snoozed, 6_000);
+        assert_eq!(out[0].snoozed_until_ms, 0);
+        assert!(snoozed.is_empty());
     }
 
     #[test]

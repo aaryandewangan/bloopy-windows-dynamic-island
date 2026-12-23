@@ -29,13 +29,20 @@ export function statFor(
     case "cpu":
       return { label: "CPU", value: `${Math.round(hw.cpu_percent)}%`, icon: "cpu", title: "System CPU load" };
     case "gpu":
-      return { label: "GPU", value: hw.gpu_percent != null ? `${Math.round(hw.gpu_percent)}%` : "—", icon: "gpu", title: "GPU utilization (nvidia-smi)" };
+      return { label: "GPU", value: hw.gpu_percent != null ? `${Math.round(hw.gpu_percent)}%` : "—", icon: "gpu", title: hw.gpu_source === "windows-counters" ? "GPU 3D load (Windows GPU counters)" : "GPU utilization (nvidia-smi)" };
     case "fps":
       return {
         label: "FPS",
         value: hw.fps != null ? `${Math.round(hw.fps)}` : "—",
         icon: "gauge",
         title: hw.fps != null ? "Live frame rate (PresentMon)" : "No FPS capture — enable it in Settings → Game HUD",
+      };
+    case "fps_low":
+      return {
+        label: "1% Low",
+        value: hw.fps_low != null ? `${Math.round(hw.fps_low)}` : "—",
+        icon: "gauge",
+        title: hw.fps_low != null ? "1% low FPS — slowest 1% of frames (PresentMon)" : "No 1% low yet — enable FPS capture in Settings → Game HUD",
       };
     case "temp":
       return { label: "Heat", value: hw.gpu_temp_c != null ? `${Math.round(hw.gpu_temp_c)}°C` : "—", icon: "thermometer", title: "GPU temperature (nvidia-smi)" };

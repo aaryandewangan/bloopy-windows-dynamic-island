@@ -131,9 +131,14 @@ pub const DEFAULT_SURFACE_STYLE: &str = "glass";
 /// Surface materials users can choose for the island.
 pub const SURFACE_STYLES: &[&str] = &["glass", "matte", "clear", "midnight", "aurora"];
 /// Stat ids shown in the compact game HUD.
-pub const HUD_STATS: &[&str] = &["cpu", "gpu", "fps", "temp", "ram", "vram", "clock"];
+pub const HUD_STATS: &[&str] = &["cpu", "gpu", "fps", "fps_low", "temp", "ram", "vram", "clock"];
 pub const DEFAULT_HUD_STATS: &[&str] = &["cpu", "gpu", "fps", "temp"];
-pub const MAX_HUD_STATS: usize = 7;
+pub const MAX_HUD_STATS: usize = HUD_STATS.len();
+/// Per-game HUD profiles saved by executable stem (`pathofexile2` -> stats).
+pub const MAX_GAME_HUD_PROFILES: usize = 48;
+pub const MAX_PROFILE_KEY_CHARS: usize = 64;
+/// Lyrics timing offset bounds in milliseconds (positive delays lyrics).
+pub const MAX_LYRICS_OFFSET_MS: i32 = 10_000;
 pub const MAX_CALENDAR_NOTES: usize = 300;
 pub const MAX_NOTE_CHARS: usize = 160;
 
@@ -339,6 +344,13 @@ pub struct BloopSettings {
     pub game_overlay_pinned: bool,
     /// Stat ids shown in the compact game HUD, in display order.
     pub game_hud_stats: Vec<String>,
+    /// Per-game stat overrides keyed by executable stem (lowercase, no .exe).
+    pub game_hud_profiles: BTreeMap<String, Vec<String>>,
+    /// When a game is running, show the compact game HUD on that game's
+    /// monitor instead of the island's normal position.
+    pub game_overlay_follow_game: bool,
+    /// Lyrics timing offset in milliseconds; positive values delay lyrics.
+    pub lyrics_offset_ms: i32,
     /// visi character, resting mood, spikes, colours and follow settings.
     pub visi: VisiSettings,
     /// Pomodoro focus length in minutes (1-180).
@@ -377,6 +389,9 @@ impl Default for BloopSettings {
             game_hide_bloop: false,
             game_overlay_pinned: false,
             game_hud_stats: DEFAULT_HUD_STATS.iter().map(|stat| stat.to_string()).collect(),
+            game_hud_profiles: BTreeMap::new(),
+            game_overlay_follow_game: true,
+            lyrics_offset_ms: 0,
             visi: VisiSettings::default(),
             focus_minutes: 25,
             short_break_minutes: 5,
@@ -446,20 +461,51 @@ impl BloopSettings {
                 self.island_anchor_y = None;
             }
         }
-        let mut seen: Vec<String> = Vec::new();
-        for stat in self.game_hud_stats {
-            let stat = stat.trim().to_ascii_lowercase();
-            if HUD_STATS.contains(&stat.as_str())
-                && !seen.iter().any(|existing| existing == &stat)
-                && seen.len() < MAX_HUD_STATS
-            {
-                seen.push(stat);
-            }
-        }
-        self.game_hud_stats = seen;
+        self.game_hud_stats = sanitize_hud_stats(self.game_hud_stats);
+        self.game_hud_profiles = self
+            .game_hud_profiles
+            .into_iter()
+            .filter_map(|(key, stats)| {
+                let key = sanitize_profile_key(&key)?;
+                Some((key, sanitize_hud_stats(stats)))
+            })
+            .take(MAX_GAME_HUD_PROFILES)
+            .collect();
+        let offset = self
+            .lyrics_offset_ms
+            .clamp(-MAX_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS);
+        // 50 ms steps keep the offset easy to nudge without noisy digits.
+        self.lyrics_offset_ms = (offset as f64 / 50.0).round() as i32 * 50;
         self.visi = self.visi.sanitized();
         self
     }
+}
+
+/// Valid, unique HUD stat ids in the order given.
+fn sanitize_hud_stats(stats: Vec<String>) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    for stat in stats {
+        let stat = stat.trim().to_ascii_lowercase();
+        if HUD_STATS.contains(&stat.as_str())
+            && !seen.iter().any(|existing| existing == &stat)
+            && seen.len() < MAX_HUD_STATS
+        {
+            seen.push(stat);
+        }
+    }
+    seen
+}
+
+/// Normalizes an executable stem used as a per-game profile key.
+fn sanitize_profile_key(raw: &str) -> Option<String> {
+    let lowered = raw.trim().to_ascii_lowercase();
+    let key = lowered.strip_suffix(".exe").unwrap_or(&lowered);
+    if key.is_empty() || key.len() > MAX_PROFILE_KEY_CHARS {
+        return None;
+    }
+    key.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .then(|| key.to_string())
 }
 
 fn truncate_chars(value: &str, max: usize) -> String {
@@ -784,5 +830,27 @@ mod tests {
         assert_eq!(messy.feeling_colours.len(), 1);
         assert_eq!(messy.feeling_colours["calm"], ["#abcdef", "#123456"]);
         assert_eq!(VisiSettings { spikiness: f32::NAN, ..VisiSettings::default() }.sanitized().spikiness, DEFAULT_VISI_SPIKINESS);
+    }
+
+    #[test]
+    fn game_profiles_and_lyrics_offset_are_sanitized() {
+        let mut profiles = BTreeMap::new();
+        profiles.insert("PathOfExile2.EXE".into(), vec!["fps".into(), "fps_low".into(), "bogus".into(), "FPS".into()]);
+        profiles.insert("bad key!".into(), vec!["cpu".into()]);
+        profiles.insert("empty".into(), vec!["bogus".into()]);
+        let settings = BloopSettings {
+            game_hud_profiles: profiles,
+            lyrics_offset_ms: 999_999,
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(settings.lyrics_offset_ms, 10_000);
+        assert_eq!(settings.game_hud_profiles.get("pathofexile2"), Some(&vec!["fps".to_string(), "fps_low".to_string()]));
+        assert_eq!(settings.game_hud_profiles.get("empty"), Some(&Vec::new()));
+        assert!(!settings.game_hud_profiles.contains_key("bad key!"));
+        assert!(settings.game_overlay_follow_game);
+        let negative = BloopSettings { lyrics_offset_ms: -321, ..BloopSettings::default() }.sanitized();
+        assert_eq!(negative.lyrics_offset_ms, -300);
+        assert!(HUD_STATS.contains(&"fps_low"));
     }
 }

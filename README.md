@@ -140,6 +140,32 @@ every character option, saved with the rest of Bloop's settings:
   battery levels appear as a header chip and tooltip.
 - **Audio output switcher** — the Media page lists active output devices by
   name and switches the default playback device for apps, media and games.
+- **FPS 1% lows & frame-time graph (Phase 2)** — the PresentMon helper now
+  reports a rolling **1% low** (slowest 1% of frames) and a 60-point frame-time
+  series. The compact HUD graph switches from CPU/FPS history to real frame
+  times (in ms) while capture is active, and Performance shows the 1% low
+  alongside FPS. **1% Low** is also a selectable HUD stat.
+- **Per-game HUD profiles** — in Performance while a game is running, toggle
+  the stats wanted for that executable; the profile is saved by game name and
+  overrides the default HUD stats only for that game. Profiles are listed and
+  removable in Settings → Game HUD.
+- **HUD follows the game's monitor** — with *Show the HUD on the game's screen*
+  on, the compact game HUD moves to the top-center of the monitor the game is
+  running on and returns to Bloop's saved position when the game exits. Drag
+  the HUD to override it for that session (double-click the handle to snap it
+  back to the game monitor).
+- **AMD / Intel GPU telemetry** — when `nvidia-smi` is absent, GPU 3D load and
+  VRAM come from Windows' GPU performance counters (DXGI adapter + PDH), with
+  no admin rights. Temperature stays “—” for those adapters because Windows
+  doesn't expose it without vendor tools.
+- **Lyrics offset & persistent cache** — the synced-lyrics header has −/+ 0.25 s
+  sync steppers (saved in settings; + delays highlighting) and fetched LRCLIB
+  lyrics are cached locally for 14 days so repeats and offline playback still
+  show them.
+- **Notification grouping & snooze** — the Notifications page groups alerts by
+  app with collapsible count headers. Each notification can be snoozed in Bloop
+  for 15 min, 1 hour or 4 hours; it stays in Windows, moves to the Snoozed
+  section, and returns automatically or via **Restore**.
 - **Battery integration** — polls the power status every 10 seconds. Bloop gets
   sleepy at ≤20% while discharging (and perks up when you plug in / celebrate
   when charging completes). Desktops without a battery simply show an AC chip.

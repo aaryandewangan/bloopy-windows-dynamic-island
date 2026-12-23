@@ -39,12 +39,70 @@ const PRESENTMON_PATHS: &[&str] = &[
 pub struct FpsStatus {
     /// Smoothed frames per second, or null when no game is being captured.
     pub fps: Option<f64>,
+    /// 1% low: FPS from the slowest 1% of frames in the recent window.
+    #[serde(default)]
+    pub fps_low: Option<f64>,
+    /// Recent frame times in milliseconds (oldest to newest, compressed for
+    /// graphing), empty when no game is being captured.
+    #[serde(default)]
+    pub frame_times_ms: Vec<f64>,
     /// Process currently captured (or attempted).
     pub process: Option<String>,
     /// Human-readable reason FPS is unavailable.
     pub error: Option<String>,
     /// Unix milliseconds when the helper last updated the status.
     pub updated_ms: u64,
+}
+
+/// Frames kept for the 1% low calculation (about 2-10 seconds).
+const LOW_WINDOW_FRAMES: usize = 600;
+/// Points in the frame-time graph written to status.json.
+const FRAME_GRAPH_POINTS: usize = 60;
+
+/// Number of slowest frames that make up the 1% low (at least one).
+fn low_sample_count(frames: usize) -> usize {
+    ((frames as f64 * 0.01).ceil() as usize).max(1)
+}
+
+/// 1% low FPS: average of the slowest 1% frame times in the window.
+fn low_fps(frame_times_ms: &[f64]) -> Option<f64> {
+    if frame_times_ms.is_empty() {
+        return None;
+    }
+    let mut sorted: Vec<f64> = frame_times_ms
+        .iter()
+        .copied()
+        .filter(|ms| ms.is_finite() && *ms > 0.0)
+        .collect();
+    if sorted.is_empty() {
+        return None;
+    }
+    sorted.sort_by(|a, b| b.total_cmp(a));
+    let count = low_sample_count(sorted.len()).min(sorted.len());
+    let worst = &sorted[..count];
+    let average = worst.iter().sum::<f64>() / count as f64;
+    (average > 0.01).then(|| ((1000.0 / average) * 10.0).round() / 10.0)
+}
+
+/// Averages consecutive frame times into at most `max_points` buckets so the
+/// graph shows the recent shape without sending hundreds of samples.
+fn graph_frames(frame_times_ms: &[f64], max_points: usize) -> Vec<f64> {
+    if frame_times_ms.is_empty() || max_points == 0 {
+        return Vec::new();
+    }
+    let points = frame_times_ms.len().min(max_points);
+    let mut out = Vec::with_capacity(points);
+    for bucket in 0..points {
+        let start = bucket * frame_times_ms.len() / points;
+        let end = ((bucket + 1) * frame_times_ms.len() / points).max(start + 1);
+        let slice = &frame_times_ms[start..end.min(frame_times_ms.len())];
+        if slice.is_empty() {
+            continue;
+        }
+        let average = slice.iter().sum::<f64>() / slice.len() as f64;
+        out.push((average * 100.0).round() / 100.0);
+    }
+    out
 }
 
 /// Returned to the Settings UI.
@@ -58,6 +116,7 @@ pub struct FpsCaptureStatus {
     /// The helper wrote a status recently.
     pub helper_running: bool,
     pub fps: Option<f64>,
+    pub fps_low: Option<f64>,
     pub error: Option<String>,
 }
 
@@ -215,7 +274,7 @@ impl Capture {
                 }
                 let Some(i) = col else { continue };
                 if let Some(ms) = f.get(i).and_then(|v| v.trim().parse::<f64>().ok()) {
-                    if ms > 0.05 && ms < 2000.0 && tx.send((1000.0 / ms).clamp(1.0, 1000.0)).is_err() {
+                    if ms > 0.05 && ms < 2000.0 && tx.send(ms).is_err() {
                         break;
                     }
                 }
@@ -224,13 +283,13 @@ impl Capture {
         Ok(Self { child, samples })
     }
 
-    /// Latest frame-rate samples received from PresentMon's stdout.
-    fn poll(&mut self) -> Option<f64> {
-        let mut latest = None;
-        while let Ok(v) = self.samples.try_recv() {
-            latest = Some(v);
+    /// Frame times (ms) received from PresentMon since the previous poll.
+    fn poll(&mut self) -> Vec<f64> {
+        let mut fresh = Vec::new();
+        while let Ok(value) = self.samples.try_recv() {
+            fresh.push(value);
         }
-        latest
+        fresh
     }
 
     fn stop(mut self) {
@@ -252,6 +311,8 @@ pub fn run_helper() {
     let mut current: Option<String> = None;
     let mut capture: Option<Capture> = None;
     let mut smoothed: Option<f64> = None;
+    let mut frames: std::collections::VecDeque<f64> =
+        std::collections::VecDeque::with_capacity(LOW_WINDOW_FRAMES);
     let mut capture_error: Option<String> = None;
     let mut last_write = Instant::now() - Duration::from_secs(5);
     let presentmon = find_presentmon();
@@ -267,6 +328,7 @@ pub fn run_helper() {
                 cap.stop();
             }
             smoothed = None;
+            frames.clear();
             capture_error = None;
             current = wanted;
             if let (Some(name), Some(pm)) = (current.as_ref(), presentmon.as_ref()) {
@@ -276,6 +338,8 @@ pub fn run_helper() {
                         capture_error = Some(error.clone());
                         write_status(&FpsStatus {
                             fps: None,
+                            fps_low: None,
+                            frame_times_ms: Vec::new(),
                             process: Some(name.clone()),
                             error: Some(error),
                             updated_ms: now_ms(),
@@ -287,8 +351,13 @@ pub fn run_helper() {
         }
         if let Some(name) = current.clone() {
             if let Some(cap) = capture.as_mut() {
-                if let Some(v) = cap.poll() {
-                    smoothed = Some(smoothed.map_or(v, |prev| prev * 0.55 + v * 0.45));
+                for ms in cap.poll() {
+                    if frames.len() == LOW_WINDOW_FRAMES {
+                        frames.pop_front();
+                    }
+                    frames.push_back(ms);
+                    let fps = (1000.0 / ms).clamp(1.0, 1000.0);
+                    smoothed = Some(smoothed.map_or(fps, |prev| prev * 0.55 + fps * 0.45));
                 }
             }
             let exited = capture
@@ -298,10 +367,13 @@ pub fn run_helper() {
             if exited {
                 capture = None;
                 smoothed = None;
+                frames.clear();
                 capture_error =
                     Some("PresentMon stopped; the game did not expose frame timings".into());
                 write_status(&FpsStatus {
                     fps: None,
+                    fps_low: None,
+                    frame_times_ms: Vec::new(),
                     process: Some(name.clone()),
                     error: capture_error.clone(),
                     updated_ms: now_ms(),
@@ -314,9 +386,18 @@ pub fn run_helper() {
                 } else {
                     capture_error.clone()
                 };
-                let fps = if presentmon.is_some() && capture.is_some() { smoothed } else { None };
+                let active = presentmon.is_some() && capture.is_some();
+                let fps = if active { smoothed } else { None };
+                let (fps_low, frame_times_ms) = if active && !frames.is_empty() {
+                    let recent = frames.make_contiguous();
+                    (low_fps(recent), graph_frames(recent, FRAME_GRAPH_POINTS))
+                } else {
+                    (None, Vec::new())
+                };
                 write_status(&FpsStatus {
                     fps,
+                    fps_low,
+                    frame_times_ms,
                     process: Some(name),
                     error,
                     updated_ms: now_ms(),
@@ -329,6 +410,7 @@ pub fn run_helper() {
                 process: None,
                 error: None,
                 updated_ms: now_ms(),
+                ..FpsStatus::default()
             });
             last_write = Instant::now();
         }
@@ -348,6 +430,7 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
         let mut request = String::new();
         let mut last_emit = Instant::now() - Duration::from_secs(5);
         let mut last_fps: Option<f64> = None;
+        let mut last_fps_low: Option<f64> = None;
         let mut last_error: Option<String> = None;
         loop {
             let (active, exe) = {
@@ -365,20 +448,38 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
                 s.process.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&request))
             });
             let fps = if request.is_empty() { None } else { matching.and_then(|s| s.fps) };
+            let fps_low = if request.is_empty() { None } else { matching.and_then(|s| s.fps_low) };
+            let frames = if request.is_empty() {
+                Vec::new()
+            } else {
+                matching.map(|s| s.frame_times_ms.clone()).unwrap_or_default()
+            };
             let error = if request.is_empty() { None } else { matching.and_then(|s| s.error.clone()) };
             let changed = match (fps, last_fps) {
                 (Some(a), Some(b)) => (a - b).abs() >= 0.35,
                 (None, None) => false,
                 _ => true,
             };
-            if changed || error != last_error || last_emit.elapsed() >= Duration::from_millis(900) {
+            let low_changed = match (fps_low, last_fps_low) {
+                (Some(a), Some(b)) => (a - b).abs() >= 0.5,
+                (None, None) => false,
+                _ => true,
+            };
+            if changed
+                || low_changed
+                || error != last_error
+                || last_emit.elapsed() >= Duration::from_millis(900)
+            {
                 let snapshot = {
                     let mut hardware = state.hardware.lock().unwrap();
                     hardware.fps = fps.map(|v| (v * 10.0).round() / 10.0);
+                    hardware.fps_low = fps_low.map(|v| (v * 10.0).round() / 10.0);
+                    hardware.frame_times_ms = frames;
                     hardware.clone()
                 };
                 let _ = app.emit(HARDWARE_EVENT, &snapshot);
                 last_fps = fps;
+                last_fps_low = fps_low;
                 last_error = error;
                 last_emit = Instant::now();
             }
@@ -469,6 +570,7 @@ pub fn capture_status() -> FpsCaptureStatus {
         task_stale: task_is_stale(installed),
         helper_running: fresh,
         fps: status.as_ref().and_then(|s| s.fps),
+        fps_low: status.as_ref().and_then(|s| s.fps_low),
         error: status.as_ref().and_then(|s| s.error.clone()),
     }
 }
@@ -538,6 +640,30 @@ pub fn disable_capture() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_percent_low_uses_the_slowest_frames() {
+        // 99 fast frames at 5 ms (200 FPS) and 1 slow frame at 50 ms (20 FPS).
+        let mut frames = vec![5.0; 99];
+        frames.push(50.0);
+        // Slowest 1% of 100 frames = one frame -> 20 FPS.
+        assert_eq!(low_fps(&frames), Some(20.0));
+        // Flat 8 ms frames -> 125 FPS.
+        assert_eq!(low_fps(&[8.0; 32]), Some(125.0));
+        assert_eq!(low_fps(&[]), None);
+    }
+
+    #[test]
+    fn frame_graph_compresses_into_buckets() {
+        let frames: Vec<f64> = (1..=240).map(|i| i as f64).collect();
+        let graph = graph_frames(&frames, 60);
+        assert_eq!(graph.len(), 60);
+        // First bucket averages frames 1..=4 = 2.5, last averages 237..=240 = 238.5.
+        assert_eq!(graph[0], 2.5);
+        assert_eq!(graph[59], 238.5);
+        assert_eq!(graph_frames(&[4.0, 6.0], 60), vec![4.0, 6.0]);
+        assert!(graph_frames(&[], 60).is_empty());
+    }
 
     #[test]
     fn task_paths_compare_case_insensitively_and_ignore_quotes() {

@@ -108,6 +108,11 @@ pub fn finish_island_move(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
+    // While the HUD follows a game, dragging moves the overlay for this game
+    // session only; the saved island position stays untouched.
+    if island::game_overlay_follow_active(state.inner()) {
+        return Ok(());
+    }
     let anchor = island::current_anchor();
     persist_anchor(&app, state.inner(), anchor)
 }
@@ -118,6 +123,9 @@ pub fn reset_island_position(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
+    if island::reset_game_overlay_anchor(&app, state.inner()) {
+        return Ok(());
+    }
     island::set_anchor(None);
     persist_anchor(&app, state.inner(), None)?;
     island::resync(&app);

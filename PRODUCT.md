@@ -30,9 +30,9 @@ honest: unavailable data shows an em dash with a reason, never invented.
 ## Operating Context
 
 The island hangs flush from the top edge of the screen. Hover reveals a compact
-pill, click (or auto for first run) opens a 720x480 logical panel with seven
-pages: Home, Now Playing, Calendar, Performance, Notifications, Privacy and
-Settings. Home is the default landing page and the daily overview.
+pill, click (or auto for first run) opens a 720x480 logical panel with eight
+pages: Home, Now Playing, Calendar, Focus, Performance, Notifications, Privacy
+and Settings. Home is the default landing page and the daily overview.
 
 ## Capabilities and Constraints
 
@@ -41,6 +41,11 @@ instance; settings and notes in local AppData; network lookups only for weather,
 lyrics and artwork. The expanded panel has a dark translucent surface with
 accent colour, user-selectable surface styles (glass, matte, clear, midnight,
 aurora), and must fit 720x480 logical px without page scroll except long lists.
+The optional FPS helper (one UAC prompt to opt in) uses PresentMon ETW for FPS,
+1% lows and frame times; the Focus timer and game HUD run in Rust so they keep
+working while collapsed; per-game HUD profiles and the follow-game-monitor
+overlay are opt-out preferences; lyrics are cached locally; notifications are
+grouped and can be snoozed in Bloop without touching Windows.
 
 ## Brand Commitments
 

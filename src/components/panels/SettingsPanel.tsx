@@ -252,6 +252,9 @@ export function SettingsPanel({
       game_hide_bloop: DEFAULT_SETTINGS.game_hide_bloop,
       game_overlay_pinned: DEFAULT_SETTINGS.game_overlay_pinned,
       game_hud_stats: [...DEFAULT_SETTINGS.game_hud_stats],
+      game_hud_profiles: {},
+      game_overlay_follow_game: DEFAULT_SETTINGS.game_overlay_follow_game,
+      lyrics_offset_ms: DEFAULT_SETTINGS.lyrics_offset_ms,
       visi: { ...DEFAULT_SETTINGS.visi, feeling_colours: {} },
     });
   };
@@ -542,6 +545,18 @@ export function SettingsPanel({
           }
         />
         <SettingRow
+          icon="move"
+          title="Show the HUD on the game's screen"
+          description="While a game is running, the compact HUD moves to the top-center of that game's monitor. When the game exits, Bloop returns to its saved spot. Drag the HUD to override it for that session; double-click the handle to snap it back."
+          control={
+            <Switch
+              checked={settings.game_overlay_follow_game}
+              onChange={(next) => onSettings({ game_overlay_follow_game: next })}
+              label="Show the HUD on the game's screen"
+            />
+          }
+        />
+        <SettingRow
           icon="eye"
           title="No Bloop while gaming"
           description="While a game is running, Bloop hides completely and only the game overlay is shown. Bloop comes back as soon as you exit the game."
@@ -618,10 +633,53 @@ export function SettingsPanel({
             })}
           </div>
           <p className="form-hint form-hint--warn">
-            FPS comes from PresentMon through the FPS capture helper above and shows “—” until it is
-            enabled. Heat uses the NVIDIA GPU temperature sensor.
+            FPS and 1% low come from PresentMon through the FPS capture helper above and show “—”
+            until it is enabled. GPU load and VRAM use nvidia-smi when present, otherwise Windows GPU
+            counters (AMD / Intel / NVIDIA); heat needs an NVIDIA temperature sensor.
           </p>
         </div>
+        {(() => {
+          const profiles = Object.entries(settings.game_hud_profiles);
+          return (
+            <div className="hud-profiles">
+              <span className="stat-picker__label">Per-game HUD profiles</span>
+              {profiles.length === 0 ? (
+                <p className="form-hint">
+                  While a game is running, open Performance and save its current stats for that game.
+                  Each profile overrides the compact HUD stats above only for that game.
+                </p>
+              ) : (
+                <div className="hud-profiles__list">
+                  {profiles.map(([exe, stats]) => (
+                    <span key={exe} className="hud-profile-chip" title={`Custom HUD stats for ${exe}.exe`}>
+                      <span className="hud-profile-chip__name">{exe}.exe</span>
+                      <span className="hud-profile-chip__stats">
+                        {stats.length > 0
+                          ? stats
+                              .map((id) => HUD_STATS.find((stat) => stat.id === id)?.label ?? id)
+                              .join(" · ")
+                          : "No stats"}
+                      </span>
+                      <button
+                        type="button"
+                        className="hud-profile-chip__remove"
+                        aria-label={`Remove HUD profile for ${exe}.exe`}
+                        title="Remove this profile"
+                        onClick={() => {
+                          const next = { ...settings.game_hud_profiles };
+                          delete next[exe];
+                          onSettings({ game_hud_profiles: next });
+                        }}
+                      >
+                        <Icon name="x" size={10} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       <section className="settings-card card">

@@ -59,6 +59,8 @@ export interface NotificationEntry {
   body: string;
   /** UNIX epoch milliseconds; 0 when Windows did not report a time. */
   created_at_ms: number;
+  /** UNIX ms until which Bloop hides this notification; 0 when not snoozed. */
+  snoozed_until_ms: number;
 }
 
 /** Mirrors `integrations::battery::BatteryInfo`. */
@@ -86,8 +88,14 @@ export interface HardwareInfo {
   gpu_temp_c: number | null;
   gpu_mem_used_mb: number | null;
   gpu_mem_total_mb: number | null;
+  /** `nvidia-smi`, `windows-counters`, or empty when no GPU telemetry exists. */
+  gpu_source: string;
   /** Live frame rate from the optional PresentMon capture helper. */
   fps?: number | null;
+  /** 1% low FPS: slowest 1% of frames in the recent capture window. */
+  fps_low?: number | null;
+  /** Recent frame times in milliseconds (oldest to newest) for the graph. */
+  frame_times_ms?: number[];
 }
 
 /** Mirrors `integrations::game::GameInfo`. */
@@ -100,14 +108,20 @@ export interface GameInfo {
   detected_at_ms: number;
   fullscreen: boolean;
   cpu_percent: number;
+  /** Bounding monitor of the game window in physical pixels (0 when unknown). */
+  monitor_left: number;
+  monitor_top: number;
+  monitor_width: number;
+  monitor_height: number;
 }
 
 export type SurfaceStyle = "glass" | "matte" | "clear" | "midnight" | "aurora";
-export type HudStat = "cpu" | "gpu" | "fps" | "temp" | "ram" | "vram" | "clock";
+export type HudStat = "cpu" | "gpu" | "fps" | "fps_low" | "temp" | "ram" | "vram" | "clock";
 export const HUD_STATS: { id: HudStat; label: string }[] = [
   { id: "cpu", label: "CPU" },
   { id: "gpu", label: "GPU" },
   { id: "fps", label: "FPS" },
+  { id: "fps_low", label: "1% Low" },
   { id: "temp", label: "Heat" },
   { id: "ram", label: "RAM" },
   { id: "vram", label: "VRAM" },
@@ -224,6 +238,12 @@ export interface BloopSettings {
   game_overlay_pinned: boolean;
   auto_game_hud: boolean;
   game_hud_stats: HudStat[];
+  /** Per-game stat overrides keyed by executable stem (lowercase, no .exe). */
+  game_hud_profiles: Record<string, HudStat[]>;
+  /** Show the HUD on the monitor the running game is on. */
+  game_overlay_follow_game: boolean;
+  /** Lyrics timing offset in ms; positive values delay lyric highlighting. */
+  lyrics_offset_ms: number;
   visi: VisiSettings;
 }
 
@@ -255,6 +275,9 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   game_hide_bloop: false,
   game_overlay_pinned: false,
   game_hud_stats: ["cpu", "gpu", "fps", "temp"],
+  game_hud_profiles: {},
+  game_overlay_follow_game: true,
+  lyrics_offset_ms: 0,
   visi: {
     ...DEFAULT_VISI_SETTINGS,
     feeling_colours: {},
@@ -277,7 +300,10 @@ export const DEFAULT_HARDWARE: HardwareInfo = {
   gpu_temp_c: null,
   gpu_mem_used_mb: null,
   gpu_mem_total_mb: null,
+  gpu_source: "",
   fps: null,
+  fps_low: null,
+  frame_times_ms: [],
 };
 
 export const DEFAULT_GAME: GameInfo = {
@@ -289,6 +315,10 @@ export const DEFAULT_GAME: GameInfo = {
   detected_at_ms: 0,
   fullscreen: false,
   cpu_percent: 0,
+  monitor_left: 0,
+  monitor_top: 0,
+  monitor_width: 0,
+  monitor_height: 0,
 };
 
 export const DEFAULT_DEVICES: DeviceInfo = {
@@ -306,6 +336,7 @@ export interface FpsCaptureStatus {
   task_stale: boolean;
   helper_running: boolean;
   fps: number | null;
+  fps_low: number | null;
   error: string | null;
 }
 
@@ -314,6 +345,7 @@ export const DEFAULT_FPS_CAPTURE: FpsCaptureStatus = {
   task_stale: false,
   helper_running: false,
   fps: null,
+  fps_low: null,
   error: null,
 };
 
@@ -444,6 +476,10 @@ const MOCK_HARDWARE: HardwareInfo = {
   gpu_temp_c: 72,
   gpu_mem_used_mb: 3241,
   gpu_mem_total_mb: 4096,
+  gpu_source: "nvidia-smi",
+  fps: 118,
+  fps_low: 94,
+  frame_times_ms: Array.from({ length: 48 }, (_, i) => 6.5 + Math.abs(Math.sin(i * 0.7)) * 1.8),
 };
 
 const mockState = {
@@ -484,7 +520,37 @@ if (mockQuery.has("game")) {
     detected_at_ms: mockStartedAt,
     fullscreen: true,
     cpu_percent: 43,
+    monitor_left: 0,
+    monitor_top: 0,
+    monitor_width: 1920,
+    monitor_height: 1080,
   };
+}
+
+if (mockQuery.has("notifications")) {
+  const now = Date.now();
+  const entry = (
+    id: string,
+    app: string,
+    app_id: string,
+    title: string,
+    body: string,
+    ageMs: number,
+  ): NotificationEntry => ({
+    id,
+    app_id,
+    app,
+    title,
+    body,
+    created_at_ms: now - ageMs,
+    snoozed_until_ms: 0,
+  });
+  mockState.notifications = [
+    entry("1:1", "Slack", "com.slack", "Design standup", "Starts in 10 minutes — join #design.", 60_000),
+    entry("2:2", "Slack", "com.slack", "Maya", "Can you review the new onboarding copy?", 6 * 60_000),
+    entry("3:3", "Discord", "com.discord", "Aaryan", "gg, one more game?", 14 * 60_000),
+    entry("4:4", "Slack", "com.slack", "#releases", "Bloop 0.1.0 is live.", 25 * 60_000),
+  ];
 }
 
 const mockListeners = {
@@ -701,6 +767,33 @@ export const bridge = {
       return [];
     }
     return invoke<NotificationEntry[]>("clear_notifications");
+  },
+
+  /** Hides a notification in Bloop for a while (it stays in Windows). */
+  async snoozeNotification(id: string, minutes: number): Promise<NotificationEntry[]> {
+    if (IS_MOCK) {
+      const until = Date.now() + Math.max(1, minutes) * 60_000;
+      mockState.notifications = mockState.notifications.map((entry) =>
+        entry.id === id ? { ...entry, snoozed_until_ms: until } : entry,
+      );
+      const list = [...mockState.notifications];
+      mockListeners.notifications.forEach((listener) => listener(list));
+      return [...list];
+    }
+    return invoke<NotificationEntry[]>("snooze_notification", { id, minutes });
+  },
+
+  /** Brings a snoozed notification back right away. */
+  async unsnoozeNotification(id: string): Promise<NotificationEntry[]> {
+    if (IS_MOCK) {
+      mockState.notifications = mockState.notifications.map((entry) =>
+        entry.id === id ? { ...entry, snoozed_until_ms: 0 } : entry,
+      );
+      const list = [...mockState.notifications];
+      mockListeners.notifications.forEach((listener) => listener(list));
+      return [...list];
+    }
+    return invoke<NotificationEntry[]>("unsnooze_notification", { id });
   },
 
   /** Moves the island window by a physical-pixel delta while dragging. */

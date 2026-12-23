@@ -1,6 +1,7 @@
 //! Shared runtime state managed by Tauri and locked by commands and
 //! background integrations.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -48,6 +49,8 @@ pub struct AppState {
     pub media: Mutex<MediaInfo>,
     pub notification: Mutex<NotificationInfo>,
     pub notifications: Mutex<Vec<NotificationEntry>>,
+    /// Notification ids snoozed in Bloop until a Unix-millisecond deadline.
+    pub notification_snoozed: Mutex<BTreeMap<String, u64>>,
     /// Channel to the notification watcher, used to dismiss toasts in Windows.
     pub notification_dismiss: Mutex<Option<std::sync::mpsc::Sender<DismissRequest>>>,
     pub battery: Mutex<BatteryInfo>,
@@ -75,6 +78,7 @@ impl AppState {
             media: Mutex::new(MediaInfo::default()),
             notification: Mutex::new(NotificationInfo::default()),
             notifications: Mutex::new(Vec::new()),
+            notification_snoozed: Mutex::new(BTreeMap::new()),
             notification_dismiss: Mutex::new(None),
             battery: Mutex::new(BatteryInfo::default()),
             hardware: Mutex::new(HardwareInfo::default()),

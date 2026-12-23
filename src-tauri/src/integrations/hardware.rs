@@ -35,14 +35,21 @@ pub struct HardwareInfo {
     pub disk_total_gb: f64,
     pub disk_label: String,
     pub uptime_secs: u64,
-    /// Best-effort GPU counters read from `nvidia-smi` when available.
+    /// Best-effort GPU counters: nvidia-smi when present, otherwise Windows
+    /// GPU performance counters (works for AMD, Intel and NVIDIA adapters).
     pub gpu_name: String,
     pub gpu_percent: Option<f32>,
     pub gpu_temp_c: Option<f32>,
     pub gpu_mem_used_mb: Option<u64>,
     pub gpu_mem_total_mb: Option<u64>,
+    /// Where the GPU readings came from: `nvidia-smi`, `windows-counters` or empty.
+    pub gpu_source: String,
     /// Live game frame rate from the optional PresentMon helper.
     pub fps: Option<f64>,
+    /// 99th-percentile frame-time low (the "1% low" FPS) from PresentMon.
+    pub fps_low: Option<f64>,
+    /// Recent frame times in milliseconds for the HUD / Performance graph.
+    pub frame_times_ms: Vec<f64>,
 }
 
 /// Starts the background sampler that emits [`HARDWARE_EVENT`] snapshots.
@@ -54,8 +61,13 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
             loop {
                 thread::sleep(POLL_INTERVAL);
                 let mut info = sampler.read();
-                // FPS is owned by the fps watcher; keep the latest value.
-                info.fps = state.hardware.lock().unwrap().fps;
+                // FPS fields are owned by the fps watcher; keep the latest values.
+                {
+                    let previous = state.hardware.lock().unwrap();
+                    info.fps = previous.fps;
+                    info.fps_low = previous.fps_low;
+                    info.frame_times_ms = previous.frame_times_ms.clone();
+                }
                 *state.hardware.lock().unwrap() = info.clone();
                 let _ = app.emit(HARDWARE_EVENT, &info);
             }
@@ -71,6 +83,7 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
 struct Sampler {
     previous: Option<CpuTimes>,
     gpu: Option<GpuStats>,
+    pdh_gpu: Option<PdhGpu>,
     ticks: u32,
 }
 
@@ -78,9 +91,10 @@ struct Sampler {
 struct GpuStats {
     name: String,
     percent: f32,
-    temp_c: f32,
-    mem_used_mb: u64,
-    mem_total_mb: u64,
+    temp_c: Option<f32>,
+    mem_used_mb: Option<u64>,
+    mem_total_mb: Option<u64>,
+    source: &'static str,
 }
 
 impl Sampler {
@@ -88,6 +102,7 @@ impl Sampler {
         Self {
             previous: read_cpu_times(),
             gpu: None,
+            pdh_gpu: PdhGpu::open(),
             ticks: 0,
         }
     }
@@ -108,6 +123,8 @@ impl Sampler {
         if self.ticks % 3 == 0 {
             if let Some(gpu) = read_gpu_stats() {
                 self.gpu = Some(gpu);
+            } else if let Some(gpu) = self.pdh_gpu.as_mut().and_then(PdhGpu::read) {
+                self.gpu = Some(gpu);
             }
         }
         self.ticks = self.ticks.wrapping_add(1);
@@ -116,9 +133,10 @@ impl Sampler {
             cpu_percent,
             gpu_name: gpu.map(|g| g.name.clone()).unwrap_or_default(),
             gpu_percent: gpu.map(|g| g.percent),
-            gpu_temp_c: gpu.map(|g| g.temp_c),
-            gpu_mem_used_mb: gpu.map(|g| g.mem_used_mb),
-            gpu_mem_total_mb: gpu.map(|g| g.mem_total_mb),
+            gpu_temp_c: gpu.and_then(|g| g.temp_c),
+            gpu_mem_used_mb: gpu.and_then(|g| g.mem_used_mb),
+            gpu_mem_total_mb: gpu.and_then(|g| g.mem_total_mb),
+            gpu_source: gpu.map(|g| g.source.to_string()).unwrap_or_default(),
             ..read_other_stats()
         }
     }
@@ -177,15 +195,241 @@ fn read_gpu_stats() -> Option<GpuStats> {
     Some(GpuStats {
         name: parts[0].to_string(),
         percent: parts[1].parse().ok()?,
-        temp_c: parts[2].parse().ok()?,
-        mem_used_mb: parts[3].parse().ok()?,
-        mem_total_mb: parts[4].parse().ok()?,
+        temp_c: parts[2].parse().ok(),
+        mem_used_mb: parts[3].parse().ok(),
+        mem_total_mb: parts[4].parse().ok(),
+        source: "nvidia-smi",
     })
 }
 
 #[cfg(not(windows))]
 fn read_gpu_stats() -> Option<GpuStats> {
     None
+}
+
+#[cfg(windows)]
+use pdh::PdhGpu;
+
+#[cfg(not(windows))]
+struct PdhGpu;
+
+#[cfg(not(windows))]
+impl PdhGpu {
+    fn open() -> Option<Self> {
+        None
+    }
+
+    fn read(&mut self) -> Option<GpuStats> {
+        None
+    }
+}
+
+/// GPU load and dedicated memory through Windows' own GPU performance
+/// counters. Works for AMD, Intel and NVIDIA adapters without admin rights;
+/// temperature is not exposed by these counters and stays unavailable.
+#[cfg(windows)]
+mod pdh {
+    use windows::core::PCWSTR;
+    use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
+    use windows::Win32::System::Performance::{
+        PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
+        PdhOpenQueryW, PDH_CSTATUS_VALID_DATA, PDH_FMT, PDH_FMT_COUNTERVALUE_ITEM_W,
+        PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_MORE_DATA,
+    };
+
+    use super::GpuStats;
+
+    const GPU_ENGINE_COUNTER: &str = r"\GPU Engine(*)\Utilization Percentage";
+    const GPU_MEMORY_COUNTER: &str = r"\GPU Adapter Memory(*)\Dedicated Usage";
+    /// `PDH_FMT_DOUBLE | PDH_FMT_NOCAP100` so per-process engine values can be summed.
+    const PDH_FMT_DOUBLE_NOCAP: PDH_FMT = PDH_FMT(PDH_FMT_DOUBLE.0 | 0x8000);
+
+    struct AdapterInfo {
+        luid: String,
+        name: String,
+        vram_total_bytes: u64,
+    }
+
+    pub struct PdhGpu {
+        query: PDH_HQUERY,
+        engine: PDH_HCOUNTER,
+        memory: PDH_HCOUNTER,
+        adapter: AdapterInfo,
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    impl PdhGpu {
+        pub fn open() -> Option<Self> {
+            let adapter = pick_adapter()?;
+            let mut query = PDH_HQUERY::default();
+            if unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) } != 0 {
+                return None;
+            }
+            let engine_path = wide(GPU_ENGINE_COUNTER);
+            let memory_path = wide(GPU_MEMORY_COUNTER);
+            let mut engine = PDH_HCOUNTER::default();
+            let mut memory = PDH_HCOUNTER::default();
+            unsafe {
+                let a = PdhAddEnglishCounterW(query, PCWSTR(engine_path.as_ptr()), 0, &mut engine);
+                let b = PdhAddEnglishCounterW(query, PCWSTR(memory_path.as_ptr()), 0, &mut memory);
+                if a != 0 || b != 0 {
+                    let _ = PdhCloseQuery(query);
+                    return None;
+                }
+                // Percentage counters need two samples; prime the query now.
+                let _ = PdhCollectQueryData(query);
+            }
+            Some(Self {
+                query,
+                engine,
+                memory,
+                adapter,
+            })
+        }
+
+        pub fn read(&mut self) -> Option<GpuStats> {
+            if unsafe { PdhCollectQueryData(self.query) } != 0 {
+                return None;
+            }
+            let luid = self.adapter.luid.to_ascii_lowercase();
+            let engines = counter_array(self.engine)?;
+            let mut util = 0.0_f64;
+            for (name, value) in &engines {
+                let lower = name.to_ascii_lowercase();
+                if lower.contains(&luid) && lower.contains("engtype_3d") {
+                    util += *value;
+                }
+            }
+            let memory = counter_array(self.memory).unwrap_or_default();
+            let mut used_bytes = 0.0_f64;
+            for (name, value) in &memory {
+                if name.to_ascii_lowercase().starts_with(&luid) {
+                    used_bytes += *value;
+                }
+            }
+            let total_mb = if self.adapter.vram_total_bytes > 0 {
+                Some(self.adapter.vram_total_bytes / (1024 * 1024))
+            } else {
+                None
+            };
+            let used_mb = total_mb.map(|_| (used_bytes.max(0.0) / (1024.0 * 1024.0)).round() as u64);
+            Some(GpuStats {
+                name: self.adapter.name.clone(),
+                percent: (util.clamp(0.0, 100.0) * 10.0).round() as f32 / 10.0,
+                temp_c: None,
+                mem_used_mb: used_mb,
+                mem_total_mb: total_mb,
+                source: "windows-counters",
+            })
+        }
+    }
+
+    impl Drop for PdhGpu {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = PdhCloseQuery(self.query);
+            }
+        }
+    }
+
+    fn pick_adapter() -> Option<AdapterInfo> {
+        unsafe {
+            let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
+            let mut best: Option<AdapterInfo> = None;
+            for index in 0..32u32 {
+                let Ok(adapter) = factory.EnumAdapters1(index) else {
+                    break;
+                };
+                let Ok(desc) = adapter.GetDesc1() else {
+                    continue;
+                };
+                // Skip software adapters (Microsoft Basic Render Driver).
+                if desc.Flags & 2 != 0 {
+                    continue;
+                }
+                let end = desc
+                    .Description
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(desc.Description.len());
+                let name = String::from_utf16_lossy(&desc.Description[..end])
+                    .trim()
+                    .to_string();
+                if name.is_empty() {
+                    continue;
+                }
+                let candidate = AdapterInfo {
+                    luid: format!(
+                        "luid_0x{:08x}_0x{:08x}",
+                        desc.AdapterLuid.HighPart as u32, desc.AdapterLuid.LowPart
+                    ),
+                    name,
+                    vram_total_bytes: desc.DedicatedVideoMemory as u64,
+                };
+                if best
+                    .as_ref()
+                    .map_or(true, |b| candidate.vram_total_bytes > b.vram_total_bytes)
+                {
+                    best = Some(candidate);
+                }
+            }
+            best
+        }
+    }
+
+    /// Reads a wildcard counter as `(instance name, double value)` pairs.
+    fn counter_array(counter: PDH_HCOUNTER) -> Option<Vec<(String, f64)>> {
+        let mut size = 0u32;
+        let mut count = 0u32;
+        unsafe {
+            let first = PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_DOUBLE_NOCAP,
+                &mut size,
+                &mut count,
+                None,
+            );
+            if first != PDH_MORE_DATA && first != 0 {
+                return None;
+            }
+            if count == 0 || size == 0 {
+                return Some(Vec::new());
+            }
+            // u64 words keep the buffer aligned for PDH_FMT_COUNTERVALUE_ITEM_W.
+            let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+            let items = buffer.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
+            let second = PdhGetFormattedCounterArrayW(
+                counter,
+                PDH_FMT_DOUBLE_NOCAP,
+                &mut size,
+                &mut count,
+                Some(items),
+            );
+            if second != 0 {
+                return None;
+            }
+            let slice = std::slice::from_raw_parts(items, count as usize);
+            let mut out = Vec::with_capacity(slice.len());
+            for item in slice {
+                if item.FmtValue.CStatus != PDH_CSTATUS_VALID_DATA {
+                    continue;
+                }
+                let name = if item.szName.is_null() {
+                    String::new()
+                } else {
+                    item.szName.to_string().ok()?
+                };
+                let value = item.FmtValue.Anonymous.doubleValue;
+                if value.is_finite() {
+                    out.push((name, value));
+                }
+            }
+            Some(out)
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -333,5 +577,22 @@ mod tests {
         let json = serde_json::to_string(&info).unwrap();
         assert!(json.contains("\"cpu_percent\":12.5"));
         assert!(json.contains("\"logical_cores\":8"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_gpu_counters_fallback_reports_adapter() {
+        if let Some(mut gpu) = PdhGpu::open() {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let stats = gpu.read().expect("PDH GPU counters should read after two samples");
+            println!("pdh gpu: {stats:?}");
+            assert!(!stats.name.is_empty());
+            assert_eq!(stats.source, "windows-counters");
+            assert!((0.0..=100.0).contains(&stats.percent));
+            assert!(stats.mem_total_mb.is_some());
+            assert!(stats.temp_c.is_none());
+        } else {
+            println!("PDH GPU counters are unavailable on this PC");
+        }
     }
 }

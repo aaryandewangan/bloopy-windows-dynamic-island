@@ -122,6 +122,9 @@ pub fn dismiss_notification(
         list.retain(|entry| entry.id != id);
         list.clone()
     };
+    if let Ok(mut snoozed) = state.notification_snoozed.lock() {
+        snoozed.remove(&id);
+    }
     if let Some(toast_id) = toast_id {
         if let Ok(channel) = state.notification_dismiss.lock() {
             if let Some(sender) = channel.as_ref() {
@@ -146,10 +149,73 @@ pub fn clear_notifications(
     list.clear();
     let remaining = list.clone();
     drop(list);
+    if let Ok(mut snoozed) = state.notification_snoozed.lock() {
+        snoozed.clear();
+    }
     if let Ok(channel) = state.notification_dismiss.lock() {
         if let Some(sender) = channel.as_ref() {
             let _ = sender.send(DismissRequest::All);
         }
+    }
+    let _ = app.emit(crate::integrations::notifications::NOTIFICATIONS_EVENT, &remaining);
+    Ok(remaining)
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Hides one notification from Bloop's list for `minutes` (1..480) without
+/// dismissing it in Windows. Returns the updated list so the page can update.
+#[tauri::command]
+pub fn snooze_notification(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+    minutes: u32,
+) -> Result<Vec<crate::integrations::notifications::NotificationEntry>, String> {
+    let until = now_ms().saturating_add(u64::from(minutes.clamp(1, 480)) * 60_000);
+    let remaining = {
+        let mut list = state
+            .notifications
+            .lock()
+            .map_err(|_| "notification list is unavailable".to_string())?;
+        let entry = list
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or_else(|| "That notification is no longer available.".to_string())?;
+        entry.snoozed_until_ms = until;
+        list.clone()
+    };
+    if let Ok(mut snoozed) = state.notification_snoozed.lock() {
+        snoozed.insert(id, until);
+    }
+    let _ = app.emit(crate::integrations::notifications::NOTIFICATIONS_EVENT, &remaining);
+    Ok(remaining)
+}
+
+/// Brings a snoozed notification back to the active list immediately.
+#[tauri::command]
+pub fn unsnooze_notification(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: String,
+) -> Result<Vec<crate::integrations::notifications::NotificationEntry>, String> {
+    let remaining = {
+        let mut list = state
+            .notifications
+            .lock()
+            .map_err(|_| "notification list is unavailable".to_string())?;
+        if let Some(entry) = list.iter_mut().find(|entry| entry.id == id) {
+            entry.snoozed_until_ms = 0;
+        }
+        list.clone()
+    };
+    if let Ok(mut snoozed) = state.notification_snoozed.lock() {
+        snoozed.remove(&id);
     }
     let _ = app.emit(crate::integrations::notifications::NOTIFICATIONS_EVENT, &remaining);
     Ok(remaining)

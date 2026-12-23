@@ -215,6 +215,16 @@ export function lyricsErrorMessage(error: unknown): string {
 
 const cache = new Map<string, LyricsResult>();
 const CACHE_LIMIT = 24;
+/** Fetched lyrics are cached locally so repeats play offline; misses are not kept. */
+const STORAGE_KEY = "bloop.lyrics-cache.v1";
+const CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+let cacheLoaded = false;
+
+interface StoredLyrics {
+  key: string;
+  savedAt: number;
+  result: LyricsResult;
+}
 
 export function lyricsCacheKey(media: MediaInfo): string {
   return [
@@ -225,12 +235,46 @@ export function lyricsCacheKey(media: MediaInfo): string {
   ].join("|");
 }
 
+function loadStoredLyrics() {
+  try {
+    const raw = storage()?.getItem(STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    const items = (Array.isArray(parsed) ? (parsed as StoredLyrics[]) : []).sort(
+      (a, b) => a.savedAt - b.savedAt,
+    );
+    const now = Date.now();
+    for (const item of items) {
+      if (!item?.key || !item.result || now - item.savedAt > CACHE_MAX_AGE_MS) continue;
+      if (item.result.kind !== "synced" && item.result.kind !== "plain") continue;
+      cache.delete(item.key);
+      cache.set(item.key, item.result);
+    }
+    trimCache();
+  } catch {
+    // Corrupt or unavailable storage simply means no persisted cache.
+  }
+}
+
+function storage(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function ensureCacheLoaded() {
+  if (cacheLoaded) return;
+  cacheLoaded = true;
+  loadStoredLyrics();
+}
+
 export function getCachedLyrics(key: string): LyricsResult | undefined {
+  ensureCacheLoaded();
   return cache.get(key);
 }
 
-export function cacheLyrics(key: string, result: LyricsResult) {
-  cache.set(key, result);
+function trimCache() {
   while (cache.size > CACHE_LIMIT) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -238,6 +282,31 @@ export function cacheLyrics(key: string, result: LyricsResult) {
   }
 }
 
-export function clearCachedLyrics(key: string) {
+export function cacheLyrics(key: string, result: LyricsResult) {
+  ensureCacheLoaded();
   cache.delete(key);
+  cache.set(key, result);
+  trimCache();
+  persistCache();
+}
+
+export function clearCachedLyrics(key: string) {
+  ensureCacheLoaded();
+  cache.delete(key);
+  persistCache();
+}
+
+function persistCache() {
+  try {
+    const payload: StoredLyrics[] = [];
+    const savedAt = Date.now();
+    for (const [key, result] of cache) {
+      if (result.kind === "synced" || result.kind === "plain") {
+        payload.push({ key, savedAt, result });
+      }
+    }
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Quota or privacy-mode failures only skip persistent caching.
+  }
 }

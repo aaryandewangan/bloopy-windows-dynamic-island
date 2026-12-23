@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import type { HardwareSample } from "../../hooks/useBloop";
 import { useNow } from "../../hooks/useNow";
+import { HUD_STATS } from "../../services/bridge";
 import type {
   BatteryInfo,
   BloopSettings,
@@ -18,6 +19,7 @@ interface PerformancePanelProps {
   game: GameInfo;
   battery: BatteryInfo;
   settings: BloopSettings;
+  onSettings: (patch: Partial<BloopSettings>) => void;
 }
 
 function pad2(value: number): string {
@@ -58,13 +60,20 @@ function statFor(id: HudStat, hw: HardwareInfo, clock: string): HudStatView | nu
     case "cpu":
       return { label: "CPU", value: `${Math.round(hw.cpu_percent)}%`, icon: "cpu", title: "System CPU load" };
     case "gpu":
-      return { label: "GPU", value: hw.gpu_percent != null ? `${Math.round(hw.gpu_percent)}%` : "—", icon: "gpu", title: "GPU utilization (NVIDIA via nvidia-smi)" };
+      return { label: "GPU", value: hw.gpu_percent != null ? `${Math.round(hw.gpu_percent)}%` : "—", icon: "gpu", title: hw.gpu_source === "windows-counters" ? "GPU 3D load (Windows GPU counters)" : "GPU utilization (NVIDIA via nvidia-smi)" };
     case "fps":
       return {
         label: "FPS",
         value: hw.fps != null ? `${Math.round(hw.fps)}` : "—",
         icon: "gauge",
         title: hw.fps != null ? "Live frame rate (PresentMon)" : "Enable FPS capture in Settings → Game HUD",
+      };
+    case "fps_low":
+      return {
+        label: "1% Low",
+        value: hw.fps_low != null ? `${Math.round(hw.fps_low)}` : "—",
+        icon: "gauge",
+        title: hw.fps_low != null ? "1% low FPS: slowest 1% of frames (PresentMon)" : "Enable FPS capture in Settings → Game HUD for 1% lows",
       };
     case "temp":
       return { label: "Heat", value: hw.gpu_temp_c != null ? `${Math.round(hw.gpu_temp_c)}°C` : "—", icon: "thermometer", title: "GPU temperature via nvidia-smi" };
@@ -80,7 +89,7 @@ function statFor(id: HudStat, hw: HardwareInfo, clock: string): HudStatView | nu
 }
 
 /** Performance: auto game HUD plus live CPU/GPU/heat/history from Windows. */
-export function PerformancePanel({ hardware, history, game, battery, settings }: PerformancePanelProps) {
+export function PerformancePanel({ hardware, history, game, battery, settings, onSettings }: PerformancePanelProps) {
   const now = useNow(1000);
   const running = game.active;
   const elapsed = running ? Math.max(0, now.getTime() - game.detected_at_ms) : 0;
@@ -94,6 +103,7 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
   const gpuHistory = pick((sample) => sample.gpu_percent);
   const tempHistory = pick((sample) => sample.gpu_temp_c);
   const fpsHistory = pick((sample) => sample.fps);
+  const frameTimes = hardware.frame_times_ms ?? [];
   const ramHistory = history.map((sample) => sample.memory_percent);
   const vramHistory = pick((sample) => sample.vram_percent);
   const diskHistory = history.map((sample) => sample.disk_percent);
@@ -109,9 +119,39 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
           Math.min(100, (hardware.gpu_mem_used_mb / hardware.gpu_mem_total_mb) * 100),
         )
       : null;
-  const selected = settings.game_hud_stats
+  // While a game is running, the compact HUD uses that game's profile when
+  // one is saved; otherwise the global stats apply. The picker in the HUD
+  // card edits the running game's profile directly.
+  const profileKey = game.exe.trim().toLowerCase();
+  const savedProfile = profileKey ? settings.game_hud_profiles[profileKey] : undefined;
+  const statIds = running && savedProfile ? savedProfile : settings.game_hud_stats;
+  const selected = statIds
     .map((id) => ({ id, stat: statFor(id, hardware, clock) }))
     .filter((item): item is { id: HudStat; stat: HudStatView } => item.stat !== null);
+  const toggleHudStat = (id: HudStat) => {
+    const current = savedProfile ?? settings.game_hud_stats;
+    const next = current.includes(id)
+      ? current.filter((stat) => stat !== id)
+      : [...current, id];
+    if (running && profileKey) {
+      onSettings({ game_hud_profiles: { ...settings.game_hud_profiles, [profileKey]: next } });
+    } else {
+      onSettings({ game_hud_stats: next });
+    }
+  };
+  const resetProfile = () => {
+    if (!running || !profileKey) return;
+    const next = { ...settings.game_hud_profiles };
+    delete next[profileKey];
+    onSettings({ game_hud_profiles: next });
+  };
+  const frameMax = Math.max(33.3, Math.ceil(Math.max(0, ...frameTimes) / 10) * 10);
+  const gpuSourceLabel =
+    hardware.gpu_source === "windows-counters"
+      ? "Windows GPU counters (3D engine load)"
+      : hardware.gpu_source === "nvidia-smi"
+        ? "nvidia-smi"
+        : "No GPU telemetry";
 
   return (
     <div className="view view--perf">
@@ -157,12 +197,47 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
             ))}
           </span>
         </div>
+        <div className="hud-editor" role="group" aria-label="Stats shown in the compact game HUD">
+          <span className="hud-editor__label">
+            {running
+              ? `Stats for ${game.name}${savedProfile ? " · custom profile" : " · using default stats"}`
+              : "Default HUD stats (saved per game while one is running)"}
+          </span>
+          <div className="hud-editor__chips">
+            {HUD_STATS.map((stat) => {
+              const on = statIds.includes(stat.id);
+              return (
+                <button
+                  key={stat.id}
+                  type="button"
+                  className="stat-chip"
+                  aria-pressed={on}
+                  onClick={() => toggleHudStat(stat.id)}
+                >
+                  <span className="stat-chip__dot" aria-hidden="true" />
+                  {stat.label}
+                </button>
+              );
+            })}
+            {running && savedProfile && (
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm hud-editor__reset"
+                title="Use the default HUD stats for this game again"
+                onClick={resetProfile}
+              >
+                <Icon name="reset" size={12} /> Use defaults
+              </button>
+            )}
+          </div>
+        </div>
         <p className="perf-card-note">
           <Icon name="info" size={13} />
           <span>
-            FPS is captured through PresentMon (ETW, no game injection) once you enable FPS capture
-            in Settings → Game HUD; it shows “—” until then or when no game is running. CPU, GPU,
-            heat, RAM and VRAM are real Windows / nvidia-smi readings.
+            FPS, 1% lows and frame times are captured through PresentMon (ETW, no game injection)
+            once you enable FPS capture in Settings → Game HUD; they show “—” until then or when no
+            game is running. CPU, GPU, heat, RAM and VRAM are real Windows / nvidia-smi readings;
+            AMD and Intel GPUs report load and VRAM through Windows GPU counters (no temperature).
           </span>
         </p>
       </section>
@@ -186,7 +261,9 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
             <span className="perf-card__label">GPU load</span>
             <span className="perf-card__value">{gpuAvailable ? `${Math.round(hardware.gpu_percent ?? 0)}%` : "—"}</span>
           </div>
-          <span className="perf-card__sub">{hardware.gpu_name || "No NVIDIA GPU telemetry"}</span>
+          <span className="perf-card__sub">
+            {hardware.gpu_name ? `${hardware.gpu_name} · ${gpuSourceLabel}` : "No GPU telemetry"}
+          </span>
           <div className="perf-card__chart">
             <Sparkline values={gpuHistory} color="#7cc4ff" label="GPU load history" />
           </div>
@@ -214,11 +291,15 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
           </div>
           <span className="perf-card__sub">
             {hardware.fps != null
-              ? "Live FPS via PresentMon — no game hooks"
+              ? `PresentMon · 1% low ${hardware.fps_low != null ? Math.round(hardware.fps_low) : "—"} FPS${frameTimes.length >= 2 ? " · frame time (ms)" : ""}`
               : "Enable FPS capture in Settings → Game HUD"}
           </span>
           <div className="perf-card__chart">
-            <Sparkline values={fpsHistory} color="#c9b8ff" max={fpsMax} label={`Frame rate history (0-${fpsMax} FPS)`} />
+            {frameTimes.length >= 2 ? (
+              <Sparkline values={frameTimes} color="#c9b8ff" max={frameMax} label={`Frame-time graph in milliseconds (0-${frameMax} ms, lower is smoother)`} />
+            ) : (
+              <Sparkline values={fpsHistory} color="#c9b8ff" max={fpsMax} label={`Frame rate history (0-${fpsMax} FPS)`} />
+            )}
           </div>
           <Meter
             value={hardware.fps != null ? (hardware.fps / fpsMax) * 100 : 0}
@@ -249,7 +330,7 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
           <span className="perf-card__sub">
             {hardware.gpu_mem_used_mb != null && hardware.gpu_mem_total_mb
               ? `${formatMb(hardware.gpu_mem_used_mb)} of ${formatMb(hardware.gpu_mem_total_mb)}`
-              : "No NVIDIA GPU memory telemetry"}
+              : "No GPU memory telemetry"}
           </span>
           <div className="perf-card__chart">
             <Sparkline values={vramHistory} color="#a78bfa" label="VRAM usage history" />
@@ -297,11 +378,22 @@ export function PerformancePanel({ hardware, history, game, battery, settings }:
           <span className="fact__label">Game CPU</span>
           <span className="fact__value">{running ? `${Math.round(game.cpu_percent)}%` : "—"}</span>
         </div>
+        <div className="fact card">
+          <span className="fact__label">1% low</span>
+          <span className="fact__value">{hardware.fps_low != null ? `${Math.round(hardware.fps_low)} FPS` : "—"}</span>
+        </div>
+        <div className="fact card">
+          <span className="fact__label">Game monitor</span>
+          <span className="fact__value">
+            {running && game.monitor_width > 0 ? `${game.monitor_width}×${game.monitor_height}` : "—"}
+          </span>
+        </div>
       </section>
 
       <p className="footnote">
         CPU from GetSystemTimes, memory from GlobalMemoryStatusEx, disk from GetDiskFreeSpaceExW.
-        GPU load, heat and VRAM come from nvidia-smi when an NVIDIA driver is present. Game
+        GPU load, heat and VRAM come from nvidia-smi when it is installed; otherwise load and VRAM
+        come from Windows GPU performance counters (AMD, Intel or NVIDIA, no temperature). Game
         detection watches visible top-level windows and launcher folders — no injection or admin
         rights. Battery: {battery.percent != null ? `${battery.percent}%${battery.charging ? " charging" : ""}` : "AC / none"}.
       </p>

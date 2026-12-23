@@ -34,6 +34,11 @@ pub struct GameInfo {
     pub fullscreen: bool,
     /// CPU used by the game process across all logical cores, 0..100.
     pub cpu_percent: f32,
+    /// Bounding monitor of the game window in physical pixels (0 when unknown).
+    pub monitor_left: i32,
+    pub monitor_top: i32,
+    pub monitor_width: i32,
+    pub monitor_height: i32,
 }
 
 fn now_ms() -> u64 {
@@ -60,6 +65,10 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
                 if next != previous {
                     *state.game.lock().unwrap() = next.clone();
                     let _ = app.emit(GAME_EVENT, &next);
+                    // Move the compact HUD onto the game's monitor while a
+                    // game is running, and back to the island's saved spot
+                    // when the game exits.
+                    crate::island::sync_game_overlay(&app, &state);
                     previous = next;
                 }
                 thread::sleep(POLL_INTERVAL);
@@ -213,6 +222,21 @@ mod win {
         String::from_utf16_lossy(&buffer[..len.min(buffer.len())])
     }
 
+    /// Physical bounds `(left, top, width, height)` of the monitor holding `hwnd`.
+    pub fn monitor_rect(hwnd: isize) -> (i32, i32, i32, i32) {
+        let handle = HWND(hwnd as *mut core::ffi::c_void);
+        let monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            let rect = info.rcMonitor;
+            return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+        }
+        (0, 0, 0, 0)
+    }
+
     /// Visible top-level windows in z-order: `(pid, hwnd, fills_monitor)`.
     pub fn windows() -> Vec<(u32, isize, bool)> {
         collect_candidates()
@@ -314,8 +338,8 @@ fn read_process_times(pid: u32) -> Option<(u64, u64, u64)> {
 #[cfg(windows)]
 fn read_game(cpu: &mut CpuTracker) -> GameInfo {
     let own = std::process::id();
-    // (from_games_folder, pid, fullscreen, title, exe_path)
-    let mut best: Option<(bool, u32, bool, String, String)> = None;
+    // (from_games_folder, pid, hwnd, fullscreen, title, exe_path)
+    let mut best: Option<(bool, u32, isize, bool, String, String)> = None;
     for (pid, hwnd, full) in win::windows() {
         if pid == own {
             continue;
@@ -335,13 +359,13 @@ fn read_game(cpu: &mut CpuTracker) -> GameInfo {
             Some((previous, ..)) => from_games_folder && !previous,
         };
         if take {
-            best = Some((from_games_folder, pid, full, title, path));
+            best = Some((from_games_folder, pid, hwnd, full, title, path));
             if from_games_folder {
                 break;
             }
         }
     }
-    let Some((_, pid, fullscreen, title, path)) = best else {
+    let Some((_, pid, hwnd, fullscreen, title, path)) = best else {
         cpu.reset();
         return GameInfo::default();
     };
@@ -351,6 +375,7 @@ fn read_game(cpu: &mut CpuTracker) -> GameInfo {
         cpu.session_pid = pid;
         cpu.session_detected_at = now_ms();
     }
+    let (monitor_left, monitor_top, monitor_width, monitor_height) = win::monitor_rect(hwnd);
     GameInfo {
         active: true,
         name: clean_name(&title, &exe),
@@ -360,6 +385,10 @@ fn read_game(cpu: &mut CpuTracker) -> GameInfo {
         detected_at_ms: cpu.session_detected_at,
         fullscreen,
         cpu_percent,
+        monitor_left,
+        monitor_top,
+        monitor_width,
+        monitor_height,
     }
 }
 

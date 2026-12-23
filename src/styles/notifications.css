@@ -294,3 +294,275 @@
   line-height: 1.5;
   color: var(--ink-faint);
 }
+
+/* --- Grouped notifications + snooze --------------------------------------- */
+
+.notif-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.notif-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px;
+  border-radius: 17px;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  background: rgba(255, 255, 255, 0.026);
+}
+
+.notif-group__head {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+
+.notif-group__head:hover {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.notif-group__head:focus-visible,
+.notif-item__action:focus-visible,
+.notif-snooze__btn:focus-visible,
+.notif-snooze__cancel:focus-visible,
+.notif-restore:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 1px;
+}
+
+.notif-group__head .notif-item__badge {
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  font-size: 10.5px;
+}
+
+.notif-group__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 680;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-group__count {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+  color: color-mix(in srgb, var(--accent) 82%, #ffffff);
+  font-size: 9px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.notif-group__latest {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--ink-ghost);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-group__chev {
+  flex: none;
+  color: var(--ink-faint);
+  transition: transform 160ms var(--ease-out);
+}
+
+.notif-group__chev--open {
+  transform: rotate(90deg);
+}
+
+.notif-group__list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 0 1px 1px;
+}
+
+.notif-group__list .notif-item {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.notif-group__list .notif-item__badge {
+  display: none;
+}
+
+.notif-group__list .notif-item__app {
+  visibility: hidden;
+}
+
+.notif-item__action {
+  appearance: none;
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 120ms ease;
+}
+
+.notif-item__action:hover,
+.notif-item__action[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+}
+
+.notif-item__action:active {
+  transform: scale(0.9);
+}
+
+.notif-snooze {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 4px 2px 10px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.notif-snooze__label {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 9px;
+  font-weight: 650;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.notif-snooze__btn {
+  appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: color-mix(in srgb, var(--accent) 84%, #ffffff);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 130ms ease;
+}
+
+.notif-snooze__btn:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.notif-snooze__cancel {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+
+.notif-snooze__cancel:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink);
+}
+
+.notif-snoozed__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--ink-dim);
+}
+
+.notif-group--snoozed {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.notif-item--snoozed {
+  align-items: center;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.notif-item--snoozed .notif-item__badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  font-size: 10.5px;
+}
+
+.notif-restore {
+  appearance: none;
+  flex: none;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notif-restore:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+

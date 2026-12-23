@@ -110,6 +110,8 @@ pub fn run() {
             commands::notifications::request_notification_access,
             commands::notifications::dismiss_notification,
             commands::notifications::clear_notifications,
+            commands::notifications::snooze_notification,
+            commands::notifications::unsnooze_notification,
             commands::fps::fps_capture_status,
             commands::fps::set_fps_capture,
             commands::settings::update_settings,

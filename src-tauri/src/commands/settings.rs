@@ -27,9 +27,6 @@ pub fn update_settings(
     if startup_changed {
         startup::set_enabled(next.launch_on_startup)?;
     }
-    let previous_anchor = crate::island::anchor_from_settings(&previous);
-    let next_anchor = crate::island::anchor_from_settings(&next);
-
     if let Err(error) = save_settings(&app, &next) {
         // Keep the registry entry in sync with the settings that are actually
         // stored if writing the settings file failed.
@@ -43,10 +40,8 @@ pub fn update_settings(
     state.engine.lock().unwrap().apply_settings(next.clone());
     // Locking the compact pill flips the window to click-through overlay mode.
     crate::island::apply_overlay_mode(&app, state.inner());
-    // A changed (or reset) position moves the island right away.
-    if next_anchor != previous_anchor {
-        crate::island::set_anchor(next_anchor);
-        crate::island::resync(&app);
-    }
+    // A changed (or reset) position, or toggling game-HUD monitor follow,
+    // moves the island right away.
+    crate::island::sync_game_overlay(&app, state.inner());
     Ok(next)
 }

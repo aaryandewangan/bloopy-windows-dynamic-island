@@ -30,6 +30,16 @@ static TRANSITION_GENERATION: AtomicU64 = AtomicU64::new(0);
 /// default top-center of the primary monitor's work area.
 static ISLAND_ANCHOR: Mutex<Option<IslandAnchor>> = Mutex::new(None);
 
+/// Game HUD monitor-follow override, active only while a game is running.
+static GAME_OVERLAY: Mutex<Option<GameOverlay>> = Mutex::new(None);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GameOverlay {
+    pid: u32,
+    detected_at_ms: u64,
+    anchor: IslandAnchor,
+}
+
 /// Custom placement of the island window, in physical screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IslandAnchor {
@@ -45,6 +55,88 @@ pub fn set_anchor(anchor: Option<IslandAnchor>) {
 /// Reads the in-memory island anchor.
 pub fn current_anchor() -> Option<IslandAnchor> {
     *ISLAND_ANCHOR.lock().unwrap()
+}
+
+/// Top-center of the monitor holding the game window, when known.
+fn game_monitor_anchor(game: &crate::integrations::game::GameInfo) -> Option<IslandAnchor> {
+    (game.monitor_width > 0 && game.monitor_height > 0).then(|| IslandAnchor {
+        x: game.monitor_left as f64 + game.monitor_width as f64 / 2.0,
+        y: game.monitor_top as f64,
+    })
+}
+
+/// True while the compact HUD is following a running game's monitor.
+pub fn game_overlay_follow_active(state: &AppState) -> bool {
+    let game = state.game.lock().unwrap();
+    let settings = state.settings.lock().unwrap();
+    game.active
+        && settings.auto_game_hud
+        && settings.game_overlay_follow_game
+        && game.monitor_width > 0
+        && game.monitor_height > 0
+}
+
+/// Keeps the island on the game's monitor while the automatic game HUD is
+/// showing, and restores the saved position when the game exits.
+pub fn sync_game_overlay(app: &tauri::AppHandle, state: &AppState) {
+    let game = state.game.lock().unwrap().clone();
+    let settings = state.settings.lock().unwrap().clone();
+    let follow = game.active
+        && settings.auto_game_hud
+        && settings.game_overlay_follow_game
+        && game.monitor_width > 0
+        && game.monitor_height > 0;
+    let desired = if follow {
+        let key = (game.pid, game.detected_at_ms);
+        let mut overlay = GAME_OVERLAY.lock().unwrap();
+        match overlay.as_mut() {
+            Some(current) if (current.pid, current.detected_at_ms) == key => Some(current.anchor),
+            _ => {
+                let anchor = game_monitor_anchor(&game);
+                *overlay = anchor.map(|anchor| GameOverlay {
+                    pid: key.0,
+                    detected_at_ms: key.1,
+                    anchor,
+                });
+                anchor
+            }
+        }
+    } else {
+        *GAME_OVERLAY.lock().unwrap() = None;
+        anchor_from_settings(&settings)
+    };
+    let current = current_anchor();
+    let same = match (current, desired) {
+        (Some(a), Some(b)) => (a.x - b.x).abs() < 0.5 && (a.y - b.y).abs() < 0.5,
+        (None, None) => true,
+        _ => false,
+    };
+    if same {
+        return;
+    }
+    set_anchor(desired);
+    resync(app);
+}
+
+/// Double-click reset: during game monitor-follow, return the overlay to the
+/// game monitor's top-center and return true; otherwise false so the caller
+/// can reset the saved island position.
+pub fn reset_game_overlay_anchor(app: &tauri::AppHandle, state: &AppState) -> bool {
+    if !game_overlay_follow_active(state) {
+        return false;
+    }
+    let game = state.game.lock().unwrap().clone();
+    let Some(anchor) = game_monitor_anchor(&game) else {
+        return false;
+    };
+    if let Some(overlay) = GAME_OVERLAY.lock().unwrap().as_mut() {
+        overlay.anchor = anchor;
+    }
+    if current_anchor() != Some(anchor) {
+        set_anchor(Some(anchor));
+        resync(app);
+    }
+    true
 }
 
 const TRANSITION_STEPS: u32 = 14;
@@ -253,10 +345,16 @@ pub fn move_by(window: &WebviewWindow, dx: i32, dy: i32) -> tauri::Result<()> {
     }
 
     window.set_position(PhysicalPosition::new(x, y))?;
-    set_anchor(Some(IslandAnchor {
+    let anchor = IslandAnchor {
         x: (x + width / 2) as f64,
         y: y as f64,
-    }));
+    };
+    set_anchor(Some(anchor));
+    // A dragged game HUD keeps its position for this game session; the saved
+    // island anchor is restored when the game exits.
+    if let Some(overlay) = GAME_OVERLAY.lock().unwrap().as_mut() {
+        overlay.anchor = anchor;
+    }
     Ok(())
 }
 
@@ -295,4 +393,23 @@ fn top_left(window: &WebviewWindow, width: f64, scale: f64) -> tauri::Result<Opt
     let y = area.position.y + (TOP_MARGIN * scale).round() as i32;
 
     Ok(Some((x, y)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn game_monitor_anchor_centers_on_the_game_monitor() {
+        let mut game = crate::integrations::game::GameInfo::default();
+        assert!(game_monitor_anchor(&game).is_none());
+        game.monitor_left = 1920;
+        game.monitor_top = -120;
+        game.monitor_width = 2560;
+        game.monitor_height = 1440;
+        assert_eq!(
+            game_monitor_anchor(&game),
+            Some(IslandAnchor { x: 3200.0, y: -120.0 })
+        );
+    }
 }

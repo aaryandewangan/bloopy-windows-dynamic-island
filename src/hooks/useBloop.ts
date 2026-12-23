@@ -72,6 +72,7 @@ export interface HardwareSample {
   vram_percent: number | null;
   vram_used_mb: number | null;
   fps: number | null;
+  fps_low: number | null;
   disk_percent: number;
   game_cpu_percent: number | null;
 }
@@ -90,6 +91,7 @@ export function hardwareSample(hardware: HardwareInfo, gameCpuPercent: number | 
     vram_percent: vramPercent,
     vram_used_mb: hardware.gpu_mem_used_mb,
     fps: hardware.fps ?? null,
+    fps_low: hardware.fps_low ?? null,
     disk_percent: hardware.disk_percent,
     game_cpu_percent: gameCpuPercent,
   };
@@ -370,6 +372,29 @@ export function useBloop() {
       .catch((error) => console.error("Bloop: could not clear notifications", error));
   }, []);
 
+  /** Snoozes one notification in Bloop for `minutes` (stays in Windows). */
+  const snoozeNotification = useCallback((id: string, minutes: number) => {
+    const until = Date.now() + Math.max(1, minutes) * 60_000;
+    setNotifications((prev) =>
+      prev.map((entry) => (entry.id === id ? { ...entry, snoozed_until_ms: until } : entry)),
+    );
+    void bridge
+      .snoozeNotification(id, minutes)
+      .then((list) => setNotifications(list))
+      .catch((error) => console.error("Bloop: could not snooze notification", error));
+  }, []);
+
+  /** Brings a snoozed notification back to the active list. */
+  const unsnoozeNotification = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((entry) => (entry.id === id ? { ...entry, snoozed_until_ms: 0 } : entry)),
+    );
+    void bridge
+      .unsnoozeNotification(id)
+      .then((list) => setNotifications(list))
+      .catch((error) => console.error("Bloop: could not restore notification", error));
+  }, []);
+
   /** Optimistically applies a settings patch, rolling back if saving fails. */
   const updateSettings = useCallback((patch: Partial<BloopSettings>) => {
     const seq = ++settingsSeq.current;
@@ -435,6 +460,8 @@ export function useBloop() {
     setMicMuted,
     dismissNotification,
     clearNotifications,
+    snoozeNotification,
+    unsnoozeNotification,
     updateSettings,
   };
 }
