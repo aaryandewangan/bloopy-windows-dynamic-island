@@ -22,15 +22,19 @@ copy runs per Windows session; launching again simply exits.
 
 ## Screenshots
 
-| Home | Performance |
+| Home | Focus |
 | :---: | :---: |
-| ![Home](store-assets/screenshots/01-home.png) | ![Performance](store-assets/screenshots/02-music-and-performance.png) |
-| **Make it yours** | **Privacy** |
-| ![Settings](store-assets/screenshots/03-make-it-yours.png) | ![Privacy](store-assets/screenshots/04-privacy.png) |
-| **Gaming overlay** | |
-| ![Gaming overlay](store-assets/screenshots/05-game-overlay.png) | |
+| ![Home](store-assets/screenshots/01-home.png) | ![Focus](store-assets/screenshots/02-focus.png) |
+| **Now Playing** | **Performance** |
+| ![Now Playing](store-assets/screenshots/03-now-playing.png) | ![Performance](store-assets/screenshots/04-performance.png) |
+| **1% lows & frame times** | **Notifications** |
+| ![Frame-time graph](store-assets/screenshots/05-frame-times.png) | ![Notifications](store-assets/screenshots/06-notifications.png) |
+| **Make it yours** | **Game HUD settings** |
+| ![Settings](store-assets/screenshots/07-settings.png) | ![Game HUD settings](store-assets/screenshots/08-game-hud.png) |
+| **Gaming overlay** | **Privacy** |
+| ![Gaming overlay](store-assets/screenshots/09-gaming-overlay.png) | ![Privacy](store-assets/screenshots/10-privacy.png) |
 
-*Screenshots use sample data (game "Starfall Arena", London weather).*
+*Screenshots use sample data and mock hardware readings.*
 
 ## Bloop character and editor
 

@@ -25,7 +25,7 @@
 - 
 
 **Known limitations**
-- GPU load/temperature/VRAM require an NVIDIA GPU and driver.
-- FPS capture is optional (one administrator prompt) and off until enabled.
+- GPU temperature needs an NVIDIA GPU with nvidia-smi; AMD/Intel report load and VRAM through Windows GPU counters.
+- FPS capture and 1% lows are optional (one administrator prompt) and off until enabled.
 - Notifications on the portable build need `notifications-setup.cmd`.
 - The portable build is unsigned, so Windows SmartScreen may warn.
