@@ -21,9 +21,16 @@
   gap: 10px;
 }
 
-.onboarding__logo {
-  border-radius: 28px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+.onboarding__bloop {
+  width: 126px;
+  height: 126px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+}
+
+.onboarding__bloop .blob {
+  --blob-size: 126px;
 }
 
 .onboarding__eyebrow {

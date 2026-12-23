@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from "react";
-import logoUrl from "../../store-assets/logo/bloop-logo-300.png";
 import { bridge, DEFAULT_FPS_CAPTURE, type BloopSettings, type FpsCaptureStatus, type SurfaceStyle } from "../services/bridge";
+import { Blob } from "./Blob";
 import "../styles/onboarding.css";
 
 const ACCENTS = ["#B9F5D8", "#A8D8FF", "#C9B8FF", "#FFC6A5", "#FFE7A0", "#FFB1C8"];
@@ -56,7 +56,9 @@ export function Onboarding({ settings, onSettings, onDone }: OnboardingProps) {
     <div className="onboarding" data-step={step} data-no-toggle>
       {step === 0 ? (
         <div className="onboarding__welcome">
-          <img className="onboarding__logo" src={logoUrl} alt="Bloop" width={112} height={112} />
+          <div className="onboarding__bloop">
+            <Blob size="hero" />
+          </div>
           <span className="onboarding__eyebrow">Welcome to Bloop</span>
           <h1 className="onboarding__title">A little life at the top of your desktop.</h1>
           <p className="onboarding__lead">
