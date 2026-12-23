@@ -61,7 +61,17 @@ function contextLine(props: HomePanelProps): string {
   return "Just chilling with you";
 }
 
-/** Home: clock, date, weather, what's playing, today's notes and a glance. */
+function shortGpu(name: string): string {
+  return name
+    .replace(/NVIDIA GeForce /i, "")
+    .replace(/AMD Radeon\(TM\) /i, "Radeon ")
+    .replace(/Intel\(R\) /i, "")
+    .replace(/ Laptop GPU/i, "")
+    .replace(/\(TM\)|\(R\)/g, "")
+    .trim();
+}
+
+/** Home: today's balanced glance — Bloop, clock, weather, media, notes, system. */
 export function HomePanel(props: HomePanelProps) {
   const { command, media, hardware, devices, game, weather, settings, eye, onOpenPage, onControl } = props;
   const now = useNow(1000);
@@ -109,22 +119,24 @@ export function HomePanel(props: HomePanelProps) {
                 <WeatherIcon condition={w.condition} isDay={w.isDay} size={44} />
               </span>
               <span className="home-wx__main">
-                <span className="home-wx__temp">{temp}</span>
-                <span className="home-wx__cond">{conditionLabel(w.code)}</span>
+                <span className="home-wx__now">
+                  <span className="home-wx__temp">{temp}</span>
+                  <span className="home-wx__cond">{conditionLabel(w.code)}</span>
+                </span>
                 <span className="home-wx__place">
                   <Icon name="location" size={11} />
                   {w.place}
                 </span>
-              </span>
-              <span className="home-wx__side">
-                <span>H {displayTemp(w.highC, settings.weather_unit)}</span>
-                <span>L {displayTemp(w.lowC, settings.weather_unit)}</span>
-                <span>Feels {displayTemp(w.feelsLikeC, settings.weather_unit)}</span>
+                <span className="home-wx__meta">
+                  <span><b>H</b> {displayTemp(w.highC, settings.weather_unit)}</span>
+                  <span><b>L</b> {displayTemp(w.lowC, settings.weather_unit)}</span>
+                  <span><b>Feels</b> {displayTemp(w.feelsLikeC, settings.weather_unit)}</span>
+                </span>
               </span>
             </>
           ) : weather.status === "error" ? (
             <span className="home-wx__loading">
-              <Icon name="alert" size={14} />
+              <Icon name="alert" size={15} />
               <span>{weather.error ?? "Weather unavailable"}</span>
             </span>
           ) : (
@@ -180,7 +192,9 @@ export function HomePanel(props: HomePanelProps) {
             </>
           ) : (
             <div className="home-now__empty">
-              <Icon name="media" size={22} />
+              <span className="home-now__empty-icon" aria-hidden="true">
+                <Icon name="media" size={22} />
+              </span>
               <div>
                 <strong>Nothing playing right now</strong>
                 <span>Start a track in any media app and Bloop picks it up automatically.</span>
@@ -208,16 +222,22 @@ export function HomePanel(props: HomePanelProps) {
               ))}
             </ul>
           ) : (
-            <p className="home-notes__empty">
-              Nothing planned today. Open the calendar to jot a quick local note — it stays on this PC.
-            </p>
+            <div className="home-notes__empty">
+              <span className="home-notes__empty-icon" aria-hidden="true">
+                <Icon name="calendar" size={19} />
+              </span>
+              <div>
+                <strong>Nothing planned today</strong>
+                <span>Open the calendar to jot a quick note — it stays on this PC.</span>
+              </div>
+            </div>
           )}
         </section>
       </div>
 
       <div className="home-glance">
         <button type="button" className="glance card" onClick={() => onOpenPage("performance")}>
-          <span className="glance__icon"><Icon name="cpu" size={15} /></span>
+          <span className="glance__icon"><Icon name="cpu" size={16} /></span>
           <span className="glance__copy">
             <span className="glance__label">System</span>
             <span className="glance__value">CPU {Math.round(hardware.cpu_percent)}% · RAM {Math.round(hardware.memory_percent)}%</span>
@@ -225,7 +245,7 @@ export function HomePanel(props: HomePanelProps) {
         </button>
         <button type="button" className="glance card" onClick={() => onOpenPage("performance")}>
           <span className="glance__icon glance__icon--violet">
-            <Icon name={game.active ? "game" : "gpu"} size={15} />
+            <Icon name={game.active ? "game" : "gpu"} size={16} />
           </span>
           <span className="glance__copy">
             <span className="glance__label">{game.active ? "In game" : "Graphics"}</span>
@@ -239,7 +259,7 @@ export function HomePanel(props: HomePanelProps) {
           </span>
         </button>
         <button type="button" className="glance card" onClick={() => onOpenPage("privacy")}>
-          <span className="glance__icon glance__icon--green"><Icon name="shield" size={15} /></span>
+          <span className="glance__icon glance__icon--green"><Icon name="shield" size={16} /></span>
           <span className="glance__copy">
             <span className="glance__label">Devices</span>
             <span className="glance__value">{devices.microphone ? "Mic in use" : "Mic free"} · {devices.camera ? "Cam in use" : "Cam free"}</span>
@@ -248,14 +268,4 @@ export function HomePanel(props: HomePanelProps) {
       </div>
     </div>
   );
-}
-
-function shortGpu(name: string): string {
-  return name
-    .replace(/NVIDIA GeForce /i, "")
-    .replace(/AMD Radeon\(TM\) /i, "Radeon ")
-    .replace(/Intel\(R\) /i, "")
-    .replace(/ Laptop GPU/i, "")
-    .replace(/\(TM\)|\(R\)/g, "")
-    .trim();
 }

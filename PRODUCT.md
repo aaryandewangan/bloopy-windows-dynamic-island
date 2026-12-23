@@ -1,0 +1,69 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web (Tauri 2 WebView2 desktop shell on Windows 10 19041+ / Windows 11, x64)
+
+## Users
+
+Windows 11 desktop users who want a glanceable companion at the top of the
+screen while working, listening to music, or gaming. They interact briefly:
+hover or click the island, read what matters, and get back to their task.
+
+## Product Purpose
+
+Bloop is a local-first dynamic-island companion: a small floating pill with a
+living character (Bloop) that shows time, weather, media, calendar notes,
+notifications, privacy and performance status, and expands into a full control
+panel. Success is a calm, honest, glanceable surface with no accounts, ads or
+telemetry.
+
+## Positioning
+
+A character-led Windows dynamic island: the mascot is always present, reacts to
+real system events (music, game, battery, mic/camera, notifications), and the
+same island morphs from mini character to pill to HUD to full panel. Values are
+honest: unavailable data shows an em dash with a reason, never invented.
+
+## Operating Context
+
+The island hangs flush from the top edge of the screen. Hover reveals a compact
+pill, click (or auto for first run) opens a 720x480 logical panel with seven
+pages: Home, Now Playing, Calendar, Performance, Notifications, Privacy and
+Settings. Home is the default landing page and the daily overview.
+
+## Capabilities and Constraints
+
+Local-first; no admin rights at runtime; no game hooking/injection; single
+instance; settings and notes in local AppData; network lookups only for weather,
+lyrics and artwork. The expanded panel has a dark translucent surface with
+accent colour, user-selectable surface styles (glass, matte, clear, midnight,
+aurora), and must fit 720x480 logical px without page scroll except long lists.
+
+## Brand Commitments
+
+Name: Bloop (mascot always called Bloop; publisher Bloopy). Character: visi
+mascot with event-driven feelings. Voice: warm, concise, playful but calm.
+Existing assets: `store-assets/logo/bloop-logo-1024.png`, app icon, screenshots.
+
+## Evidence on Hand
+
+Working app with real feeds (GSMTC media, Open-Meteo weather, local notes,
+hardware counters, game detection, devices). Sample data in browser mock only.
+
+## Product Principles
+
+- Glance first: the most useful facts readable in one look, no clutter.
+- Honest by design: show "—" and a reason when data is unavailable.
+- Local and quiet: no accounts, ads or telemetry; nothing shouts for attention.
+- Character with restraint: Bloop is present and alive, but content leads.
+
+## Home page intent
+
+Home keeps a **balanced daily glance**: Bloop character, clock, weather, now
+playing, today's notes and compact system/device chips, with a calm hierarchy
+and enough breathing room to fill the 720x480 panel without scrolling.
+
+
