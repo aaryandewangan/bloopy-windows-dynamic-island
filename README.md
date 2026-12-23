@@ -124,6 +124,22 @@ every character option, saved with the rest of Bloop's settings:
   ids). Each row has a × button to dismiss just that notification, and
   **Dismiss all** clears the whole list; both remove the toast from the Windows
   Action Center as well.
+- **Focus page (Phase 1)** — Pomodoro/countdown timer with Focus, Short break and
+  Long break modes, start/pause/resume/reset, editable phase lengths, a gentle
+  Web Audio chime and a live countdown chip on the compact pill. The timer runs
+  in Rust, so it keeps counting while the island is collapsed. A **Quick
+  toggles** card switches Wi-Fi and Bluetooth radios (Windows Radio API), mutes
+  the microphone, toggles playback, pins the pill and locks click-through.
+- **Live audio visualizer (Media page)** — 16 real spectrum bars captured from
+  the default audio output with WASAPI loopback and reduced in Rust; bars stay
+  flat during silence. Audio is analysed in memory only and never recorded.
+  An **Output** picker on the same page lists active playback devices and
+  switches the Windows default output.
+- **Network & Bluetooth battery** — live download/upload speed, Wi-Fi SSID and
+  signal (or Ethernet) on the Focus page; connected Bluetooth devices with
+  battery levels appear as a header chip and tooltip.
+- **Audio output switcher** — the Media page lists active output devices by
+  name and switches the default playback device for apps, media and games.
 - **Battery integration** — polls the power status every 10 seconds. Bloop gets
   sleepy at ≤20% while discharging (and perks up when you plug in / celebrate
   when charging completes). Desktops without a battery simply show an AC chip.

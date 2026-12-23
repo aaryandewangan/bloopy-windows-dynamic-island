@@ -341,6 +341,14 @@ pub struct BloopSettings {
     pub game_hud_stats: Vec<String>,
     /// visi character, resting mood, spikes, colours and follow settings.
     pub visi: VisiSettings,
+    /// Pomodoro focus length in minutes (1-180).
+    pub focus_minutes: u32,
+    /// Short break length in minutes.
+    pub short_break_minutes: u32,
+    /// Long break length in minutes.
+    pub long_break_minutes: u32,
+    /// Play a soft chime when a timer phase finishes.
+    pub focus_sound: bool,
 }
 
 impl Default for BloopSettings {
@@ -370,6 +378,10 @@ impl Default for BloopSettings {
             game_overlay_pinned: false,
             game_hud_stats: DEFAULT_HUD_STATS.iter().map(|stat| stat.to_string()).collect(),
             visi: VisiSettings::default(),
+            focus_minutes: 25,
+            short_break_minutes: 5,
+            long_break_minutes: 15,
+            focus_sound: true,
         }
     }
 }
@@ -378,6 +390,9 @@ impl BloopSettings {
     /// Clamps values into their valid ranges so corrupted or hand-edited
     /// settings can never break the behavior engine or the UI.
     pub fn sanitized(mut self) -> Self {
+        self.focus_minutes = self.focus_minutes.clamp(1, 180);
+        self.short_break_minutes = self.short_break_minutes.clamp(1, 180);
+        self.long_break_minutes = self.long_break_minutes.clamp(1, 180);
         self.frequency = self.frequency.clamp(1, 5);
         if !is_valid_hex_color(&self.accent) {
             self.accent = DEFAULT_ACCENT.to_string();

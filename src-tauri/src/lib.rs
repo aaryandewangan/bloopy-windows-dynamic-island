@@ -83,6 +83,9 @@ pub fn run() {
             behavior::tick(&handle, &state);
             behavior::spawn_ticker(handle.clone(), state.clone());
             integrations::media::spawn_watcher(handle.clone(), state.clone());
+            integrations::focus::spawn_watcher(handle.clone(), state.clone());
+            integrations::bluetooth::spawn_watcher(handle.clone(), state.clone());
+            integrations::network::spawn_watcher(handle.clone(), state.clone());
             integrations::notifications::spawn_watcher(handle.clone(), state.clone());
             integrations::battery::spawn_watcher(handle.clone(), state.clone());
             integrations::hardware::spawn_watcher(handle.clone(), state.clone());
@@ -110,6 +113,17 @@ pub fn run() {
             commands::fps::fps_capture_status,
             commands::fps::set_fps_capture,
             commands::settings::update_settings,
+            commands::focus::focus_status,
+            commands::focus::focus_start,
+            commands::focus::focus_pause,
+            commands::focus::focus_resume,
+            commands::focus::focus_reset,
+            commands::extras::audio_outputs,
+            commands::extras::set_audio_output,
+            commands::extras::radios_status,
+            commands::extras::set_radio,
+            commands::extras::start_visualizer,
+            commands::extras::stop_visualizer,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Bloop")

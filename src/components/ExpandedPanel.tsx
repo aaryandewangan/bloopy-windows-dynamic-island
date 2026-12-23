@@ -13,13 +13,16 @@ import type { HardwareSample } from "../hooks/useBloop";
 import type {
   AnimationCommand,
   BatteryInfo,
+  BluetoothBattery,
   BloopSettings,
   DeviceInfo,
   EyeVector,
+  FocusInfo,
   GameInfo,
   HardwareInfo,
   MediaAction,
   MediaInfo,
+  NetworkInfo,
   NotificationEntry,
   NotificationInfo,
 } from "../services/bridge";
@@ -27,6 +30,7 @@ import type { WeatherState } from "../services/weather";
 import { Icon, type IconName } from "./icons";
 import type { PageDef } from "./PageSlider";
 import { CalendarPanel } from "./panels/CalendarPanel";
+import { FocusPanel } from "./panels/FocusPanel";
 import { HomePanel } from "./panels/HomePanel";
 import { MediaPanel } from "./panels/MediaPanel";
 import { NotificationsPanel } from "./panels/NotificationsPanel";
@@ -36,7 +40,7 @@ import { SettingsPanel } from "./panels/SettingsPanel";
 import { friendlyAppLabel } from "./panels/shared";
 import { VisiEditor } from "./panels/VisiEditor";
 
-type PageId = "home" | "media" | "calendar" | "performance" | "notifications" | "privacy" | "settings";
+type PageId = "home" | "media" | "calendar" | "focus" | "performance" | "notifications" | "privacy" | "settings";
 
 interface PageInfo extends PageDef {
   id: PageId;
@@ -48,6 +52,7 @@ const PAGES: PageInfo[] = [
   { id: "home", label: "Home", title: "Home", blurb: "Time, weather & what's on", icon: "home" },
   { id: "media", label: "Music", title: "Now Playing", blurb: "Player & synced lyrics", icon: "media" },
   { id: "calendar", label: "Calendar", title: "Calendar", blurb: "Month & local notes", icon: "calendar" },
+  { id: "focus", label: "Focus", title: "Focus", blurb: "Pomodoro timer & quick toggles", icon: "timer" },
   { id: "performance", label: "Performance", title: "Performance", blurb: "Game HUD & live hardware", icon: "gauge" },
   { id: "notifications", label: "Notifications", title: "Notifications", blurb: "Recent alerts & open app", icon: "bell" },
   { id: "privacy", label: "Privacy", title: "Privacy", blurb: "Camera & microphone check", icon: "shield" },
@@ -72,6 +77,9 @@ interface ExpandedPanelProps {
   hardwareHistory: HardwareSample[];
   game: GameInfo;
   devices: DeviceInfo;
+  focus: FocusInfo;
+  bluetooth: BluetoothBattery[];
+  network: NetworkInfo;
   eye: EyeVector | null;
   settings: BloopSettings;
   weather: WeatherState & { refresh: () => void };
@@ -107,6 +115,9 @@ export function ExpandedPanel({
   hardwareHistory,
   game,
   devices,
+  focus,
+  bluetooth,
+  network,
   eye,
   settings,
   weather,
@@ -393,6 +404,20 @@ export function ExpandedPanel({
       case "calendar":
         panelContent = <CalendarPanel settings={settings} onSettings={onSettings} />;
         break;
+      case "focus":
+        panelContent = (
+          <FocusPanel
+            focus={focus}
+            settings={settings}
+            onSettings={onSettings}
+            devices={devices}
+            media={media}
+            network={network}
+            onControl={onControl}
+            onMicMuted={onMicMuted}
+          />
+        );
+        break;
       case "performance":
         panelContent = (
           <PerformancePanel
@@ -486,6 +511,24 @@ export function ExpandedPanel({
               <span className="status-pill__label">Cam</span>
               <span className="status-pill__dot" aria-hidden="true" />
             </span>
+            {bluetooth.length > 0 && (() => {
+              const lowest = [...bluetooth].sort((a, b) => a.percent - b.percent)[0];
+              const all = bluetooth.map((d) => `${d.name} ${d.percent}%`).join(" · ");
+              return (
+                <span
+                  className="status-pill status-pill--bt"
+                  data-active={lowest.percent > 20}
+                  data-kind="bluetooth"
+                  title={`Bluetooth battery — ${all}`}
+                  aria-label={`Bluetooth battery: ${all}`}
+                >
+                  <Icon name="bluetooth" size={12} />
+                  <span className="status-pill__label status-pill__label--bt">
+                    {lowest.name} {lowest.percent}%
+                  </span>
+                </span>
+              );
+            })()}
             <BatteryChip battery={battery} />
             <button
               type="button"

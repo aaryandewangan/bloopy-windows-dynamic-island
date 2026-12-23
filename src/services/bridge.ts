@@ -200,6 +200,10 @@ export interface BloopSettings {
   compact_locked: boolean;
   /** Keep the full compact pill visible instead of shrinking to mini Bloop. */
   compact_pinned: boolean;
+  focus_minutes: number;
+  short_break_minutes: number;
+  long_break_minutes: number;
+  focus_sound: boolean;
   weather_location: string;
   weather_unit: WeatherUnit;
   calendar_notes: CalendarNote[];
@@ -234,6 +238,10 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   compact_show_weather: true,
   compact_locked: false,
   compact_pinned: false,
+  focus_minutes: 25,
+  short_break_minutes: 5,
+  long_break_minutes: 15,
+  focus_sound: true,
   weather_location: "",
   weather_unit: "celsius",
   calendar_notes: [],
@@ -324,6 +332,9 @@ export interface Snapshot {
   eye: EyeVector;
   settings: BloopSettings;
   expanded: boolean;
+  focus: FocusInfo;
+  bluetooth: BluetoothBattery[];
+  network: NetworkInfo;
 }
 
 export type MediaAction = "toggle" | "next" | "prev" | "repeat";
@@ -339,6 +350,76 @@ export const EVENT_GAME = "bloop://game";
 export const EVENT_DEVICES = "bloop://devices";
 export const EVENT_EYE = "bloop://eye";
 export const EVENT_SETTINGS = "bloop://settings";
+export const EVENT_FOCUS = "bloop://focus";
+export const EVENT_BLUETOOTH = "bloop://bluetooth";
+export const EVENT_NETWORK = "bloop://network";
+export const EVENT_VISUALIZER = "bloop://visualizer";
+export const EVENT_VISUALIZER_ERROR = "bloop://visualizer-error";
+
+/** Mirrors `integrations::focus::FocusInfo`. */
+export interface FocusInfo {
+  kind: "focus" | "short" | "long";
+  running: boolean;
+  total_secs: number;
+  remaining_secs: number;
+  completed: number;
+  finished: boolean;
+}
+
+export const DEFAULT_FOCUS: FocusInfo = {
+  kind: "focus",
+  running: false,
+  total_secs: 1500,
+  remaining_secs: 1500,
+  completed: 0,
+  finished: false,
+};
+
+/** Mirrors `integrations::bluetooth::BluetoothBattery`. */
+export interface BluetoothBattery {
+  name: string;
+  percent: number;
+}
+
+/** Mirrors `integrations::network::NetworkInfo`. */
+export interface NetworkInfo {
+  available: boolean;
+  is_wifi: boolean;
+  ssid: string;
+  signal: number | null;
+  down_bps: number;
+  up_bps: number;
+}
+
+export const DEFAULT_NETWORK: NetworkInfo = {
+  available: false,
+  is_wifi: false,
+  ssid: "",
+  signal: null,
+  down_bps: 0,
+  up_bps: 0,
+};
+
+/** Mirrors `integrations::radios::RadioInfo`. */
+export interface RadioInfo {
+  kind: "wifi" | "bluetooth";
+  name: string;
+  state: "on" | "off" | "disabled" | "unknown";
+  available: boolean;
+}
+
+/** Mirrors `integrations::audio::OutputDevice`. */
+export interface OutputDevice {
+  id: string;
+  name: string;
+  is_default: boolean;
+}
+
+export function formatRate(bytesPerSec: number): string {
+  if (bytesPerSec < 1024) return `${Math.round(bytesPerSec)} B/s`;
+  if (bytesPerSec < 1024 * 1024) return `${Math.round(bytesPerSec / 1024)} KB/s`;
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+}
 
 /** True when the UI is hosted by Tauri rather than a normal browser tab. */
 export const IS_MOCK = !isTauri();
@@ -489,7 +570,58 @@ export const bridge = {
       eye: { ...mockState.eye },
       settings: { ...mockState.settings },
       expanded: false,
+      focus: { ...DEFAULT_FOCUS },
+      bluetooth: [],
+      network: { ...DEFAULT_NETWORK },
     };
+  },
+
+  async focusStatus(): Promise<FocusInfo> {
+    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    return invoke<FocusInfo>("focus_status");
+  },
+  async focusStart(kind: FocusInfo["kind"], minutes: number): Promise<FocusInfo> {
+    if (IS_MOCK) return { ...DEFAULT_FOCUS, kind, running: true, total_secs: minutes * 60, remaining_secs: minutes * 60 };
+    return invoke<FocusInfo>("focus_start", { kind, minutes });
+  },
+  async focusPause(): Promise<FocusInfo> {
+    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    return invoke<FocusInfo>("focus_pause");
+  },
+  async focusResume(): Promise<FocusInfo> {
+    if (IS_MOCK) return { ...DEFAULT_FOCUS, running: true };
+    return invoke<FocusInfo>("focus_resume");
+  },
+  async focusReset(): Promise<FocusInfo> {
+    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    return invoke<FocusInfo>("focus_reset");
+  },
+  async audioOutputs(): Promise<OutputDevice[]> {
+    if (IS_MOCK) return [{ id: "mock", name: "Speakers (Mock Audio)", is_default: true }];
+    return invoke<OutputDevice[]>("audio_outputs");
+  },
+  async setAudioOutput(id: string): Promise<OutputDevice[]> {
+    if (IS_MOCK) return [{ id, name: "Speakers (Mock Audio)", is_default: true }];
+    return invoke<OutputDevice[]>("set_audio_output", { id });
+  },
+  async radiosStatus(): Promise<RadioInfo[]> {
+    if (IS_MOCK) return [
+      { kind: "wifi", name: "Wi-Fi", state: "on", available: true },
+      { kind: "bluetooth", name: "Bluetooth", state: "on", available: true },
+    ];
+    return invoke<RadioInfo[]>("radios_status");
+  },
+  async setRadio(kind: RadioInfo["kind"], on: boolean): Promise<RadioInfo[]> {
+    if (IS_MOCK) return [{ kind, name: kind, state: on ? "on" : "off", available: true }];
+    return invoke<RadioInfo[]>("set_radio", { kind, on });
+  },
+  async startVisualizer(): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("start_visualizer");
+  },
+  async stopVisualizer(): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("stop_visualizer");
   },
 
   async interaction(kind: InteractionKind): Promise<void> {
@@ -657,5 +789,25 @@ export const bridge = {
 
   onEye(listener: (eye: EyeVector) => void): Promise<() => void> {
     return subscribe<EyeVector>(EVENT_EYE, mockListeners.eye, listener);
+  },
+
+  onFocus(listener: (focus: FocusInfo) => void): Promise<() => void> {
+    return subscribe<FocusInfo>(EVENT_FOCUS, new Set(), listener);
+  },
+
+  onBluetooth(listener: (devices: BluetoothBattery[]) => void): Promise<() => void> {
+    return subscribe<BluetoothBattery[]>(EVENT_BLUETOOTH, new Set(), listener);
+  },
+
+  onNetwork(listener: (network: NetworkInfo) => void): Promise<() => void> {
+    return subscribe<NetworkInfo>(EVENT_NETWORK, new Set(), listener);
+  },
+
+  onSpectrum(listener: (bands: number[]) => void): Promise<() => void> {
+    return subscribe<number[]>(EVENT_VISUALIZER, new Set(), listener);
+  },
+
+  onSpectrumError(listener: (message: string) => void): Promise<() => void> {
+    return subscribe<string>(EVENT_VISUALIZER_ERROR, new Set(), listener);
   },
 };

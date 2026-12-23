@@ -41,6 +41,15 @@ With your permission, Bloop reads Windows notifications and the active media
 session (title, artist, playback state) through Windows' own APIs so it can show
 them and react. Notification text is not sent anywhere.
 
+## Audio, network and Bluetooth
+
+The optional Media-page visualizer listens to your default audio output with
+WASAPI loopback only while the Media page is open. Samples are reduced to 16
+volume bands in memory and are never recorded, saved or transmitted. The
+output switcher, Wi-Fi/Bluetooth radio toggles, Wi-Fi SSID/signal, network
+speed and Bluetooth battery levels are read and changed locally through
+Windows APIs; none of this is sent anywhere.
+
 ## FPS capture (optional, off by default)
 
 Enabling FPS capture shows one administrator prompt and registers a per-user

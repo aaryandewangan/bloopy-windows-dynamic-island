@@ -4,13 +4,18 @@ import {
   bridge,
   DEFAULT_DEVICES,
   DEFAULT_EYE,
+  DEFAULT_FOCUS,
   DEFAULT_GAME,
+  DEFAULT_NETWORK,
   DEFAULT_HARDWARE,
   DEFAULT_SETTINGS,
   IS_MOCK,
   type AnimationCommand,
   type BatteryInfo,
+  type BluetoothBattery,
   type BloopSettings,
+  type FocusInfo,
+  type NetworkInfo,
   type DeviceInfo,
   type EyeVector,
   type GameInfo,
@@ -113,6 +118,9 @@ export function useBloop() {
   const [game, setGame] = useState<GameInfo>(DEFAULT_GAME);
   const [devices, setDevices] = useState<DeviceInfo>(DEFAULT_DEVICES);
   const [eye, setEye] = useState<EyeVector>(DEFAULT_EYE);
+  const [focus, setFocus] = useState<FocusInfo>(DEFAULT_FOCUS);
+  const [bluetooth, setBluetooth] = useState<BluetoothBattery[]>([]);
+  const [network, setNetwork] = useState<NetworkInfo>(DEFAULT_NETWORK);
   const [settings, setSettings] = useState<BloopSettings>(DEFAULT_SETTINGS);
   const [expanded, setExpandedState] = useState(false);
   const [ready, setReady] = useState(false);
@@ -143,6 +151,9 @@ export function useBloop() {
       game: false,
       devices: false,
       eye: false,
+      focus: false,
+      bluetooth: false,
+      network: false,
     };
 
     const start = async () => {
@@ -157,6 +168,9 @@ export function useBloop() {
           offGame,
           offDevices,
           offEye,
+          offFocus,
+          offBluetooth,
+          offNetwork,
           offSettings,
         ] = await Promise.all([
           bridge.onCommand((next) => {
@@ -202,6 +216,18 @@ export function useBloop() {
             live.eye = true;
             if (!disposed) setEye(next);
           }),
+          bridge.onFocus((next) => {
+            live.focus = true;
+            if (!disposed) setFocus(next);
+          }),
+          bridge.onBluetooth((next) => {
+            live.bluetooth = true;
+            if (!disposed) setBluetooth(next);
+          }),
+          bridge.onNetwork((next) => {
+            live.network = true;
+            if (!disposed) setNetwork(next);
+          }),
           bridge.onSettings((next) => {
             settingsRef.current = next;
             if (!disposed) setSettings(next);
@@ -217,6 +243,9 @@ export function useBloop() {
           offGame,
           offDevices,
           offEye,
+          offFocus,
+          offBluetooth,
+          offNetwork,
           offSettings,
         );
         if (disposed) return;
@@ -240,6 +269,9 @@ export function useBloop() {
         if (!live.game) setGame(snapshot.game);
         if (!live.devices) setDevices(snapshot.devices);
         if (!live.eye) setEye(snapshot.eye);
+        if (!live.focus) setFocus(snapshot.focus);
+        if (!live.bluetooth) setBluetooth(snapshot.bluetooth);
+        if (!live.network) setNetwork(snapshot.network);
         settingsRef.current = snapshot.settings;
         setSettings(snapshot.settings);
         setReady(true);
@@ -390,6 +422,9 @@ export function useBloop() {
     game,
     devices,
     eye,
+    focus,
+    bluetooth,
+    network,
     settings,
     weather,
     expanded,

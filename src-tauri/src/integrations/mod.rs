@@ -5,16 +5,22 @@
 //! and translates system changes into
 //! [`crate::core::events::ActivityEvent`]s for the behavior engine.
 
+pub mod audio;
 pub mod battery;
+pub mod bluetooth;
 pub mod cursor;
 pub mod devices;
 pub mod fps;
+pub mod focus;
 pub mod game;
 pub mod hardware;
 pub mod media;
 pub mod microphone;
+pub mod network;
 pub mod notifications;
+pub mod radios;
 pub mod startup;
+pub mod visualizer;
 
 /// Initializes the calling thread as a multi-threaded COM apartment for WinRT.
 ///

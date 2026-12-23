@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLyrics, usePlaybackPosition, formatClockMs } from "../../hooks/useLyrics";
 import { useNow } from "../../hooks/useNow";
-import type {
-  AnimationCommand,
-  EyeVector,
-  MediaAction,
-  MediaInfo,
+import {
+  bridge,
+  type AnimationCommand,
+  type EyeVector,
+  type MediaAction,
+  type MediaInfo,
+  type OutputDevice,
 } from "../../services/bridge";
+import { AudioVisualizer } from "../AudioVisualizer";
 import { activeLineIndex } from "../../services/lyrics";
 import { useMediaArt } from "../../services/mediaArt";
 import { MediaArtBackdrop } from "../MediaArtBackdrop";
@@ -46,6 +49,32 @@ export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) 
     media.duration_ms > 0 ? Math.max(0, Math.min(100, (position / media.duration_ms) * 100)) : 0;
   const clock = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
   const art = useMediaArt(media);
+  const [outputs, setOutputs] = useState<OutputDevice[]>([]);
+  const [outputBusy, setOutputBusy] = useState(false);
+  const [outputError, setOutputError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void bridge
+      .audioOutputs()
+      .then((list) => alive && setOutputs(list))
+      .catch((e) => alive && setOutputError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const currentOutput = outputs.find((device) => device.is_default);
+  const switchOutput = (id: string) => {
+    if (!id || outputBusy || id === currentOutput?.id) return;
+    setOutputBusy(true);
+    setOutputError(null);
+    void bridge
+      .setAudioOutput(id)
+      .then(setOutputs)
+      .catch((e) => setOutputError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setOutputBusy(false));
+  };
 
   return (
     <div className="view view--media">
@@ -111,6 +140,29 @@ export function MediaPanel({ command, media, eye, onControl }: MediaPanelProps) 
               </div>
             </div>
           </div>
+
+          <AudioVisualizer />
+
+          <label className="output-pick">
+            <span className="output-pick__label">
+              <Icon name="speaker" size={13} /> Output
+            </span>
+            <select
+              className="output-pick__select"
+              value={currentOutput?.id ?? ""}
+              disabled={outputBusy || outputs.length === 0}
+              aria-label="Audio output device"
+              title={outputError ?? (outputBusy ? "Switching output…" : "Switch the default Windows audio output")}
+              onChange={(event) => switchOutput(event.target.value)}
+            >
+              {!currentOutput && <option value="">{outputError ?? "No output devices found"}</option>}
+              {outputs.map((device) => (
+                <option key={device.id} value={device.id}>
+                  {device.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <div className="media-player__foot">
             <span className="media-chip"><Icon name="clock" size={12} /> {clock}</span>

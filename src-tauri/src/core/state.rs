@@ -12,7 +12,10 @@ use crate::behavior::engine::BehaviorEngine;
 use crate::core::config::{BloopSettings, CompactSize};
 use crate::integrations::battery::BatteryInfo;
 use crate::integrations::cursor::EyeVector;
+use crate::integrations::bluetooth::BluetoothBattery;
 use crate::integrations::devices::DeviceInfo;
+use crate::integrations::focus::{FocusInfo, FocusTimer};
+use crate::integrations::network::NetworkInfo;
 use crate::integrations::game::GameInfo;
 use crate::integrations::hardware::HardwareInfo;
 use crate::integrations::media::MediaInfo;
@@ -58,6 +61,9 @@ pub struct AppState {
     /// from its content by the frontend so the window can stretch to fit.
     /// Starts as the mini Bloop-only pill to avoid a full-pill flash at launch.
     pub compact_size: Mutex<CompactSize>,
+    pub focus: FocusTimer,
+    pub bluetooth: Mutex<Vec<BluetoothBattery>>,
+    pub network: Mutex<NetworkInfo>,
 }
 
 impl AppState {
@@ -77,6 +83,9 @@ impl AppState {
             eye: Mutex::new(EyeVector::default()),
             expanded: AtomicBool::new(false),
             compact_size: Mutex::new(CompactSize::MINI),
+            focus: FocusTimer::new(),
+            bluetooth: Mutex::new(Vec::new()),
+            network: Mutex::new(NetworkInfo::default()),
         }
     }
 
@@ -108,6 +117,9 @@ pub struct Snapshot {
     pub eye: EyeVector,
     pub settings: BloopSettings,
     pub expanded: bool,
+    pub focus: FocusInfo,
+    pub bluetooth: Vec<BluetoothBattery>,
+    pub network: NetworkInfo,
 }
 
 impl Snapshot {
@@ -124,6 +136,9 @@ impl Snapshot {
             eye: *state.eye.lock().unwrap(),
             settings: state.settings.lock().unwrap().clone(),
             expanded: state.is_expanded(),
+            focus: state.focus.info(),
+            bluetooth: state.bluetooth.lock().unwrap().clone(),
+            network: state.network.lock().unwrap().clone(),
         }
     }
 }

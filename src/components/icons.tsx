@@ -55,6 +55,10 @@ export type IconName =
   | "pin"
   | "loop"
   | "move"
+  | "wifi"
+  | "bluetooth"
+  | "speaker"
+  | "target"
   | "x";
 
 const ICONS: Record<IconName, ReactNode> = {
@@ -314,6 +318,28 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <path d="M12 3v18M3 12h18" />
       <path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" />
+    </>
+  ),
+  wifi: (
+    <>
+      <path d="M2.5 8.5a14 14 0 0 1 19 0" />
+      <path d="M5.5 12a9.5 9.5 0 0 1 13 0" />
+      <path d="M8.5 15.5a5 5 0 0 1 7 0" />
+      <circle cx="12" cy="19" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  bluetooth: <path d="m7 7 10 10-5 4V3l5 4L7 17" />,
+  speaker: (
+    <>
+      <path d="M4 9.5h3l5-4v13l-5-4H4Z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
     </>
   ),
   x: <path d="M6 6l12 12M18 6 6 18" />,

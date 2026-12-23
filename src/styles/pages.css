@@ -2705,3 +2705,430 @@ html[data-page-dir="prev"]::view-transition-new(bloop-page) {
 .color-reset { appearance: none; height: 28px; padding: 0 9px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08); background: transparent; color: var(--ink-faint); font-size: 9px; font-weight: 650; cursor: pointer; }
 .color-reset:hover:not(:disabled) { color: var(--ink); background: rgba(255,255,255,0.06); }
 .color-reset:disabled { opacity: 0.35; cursor: default; }
+
+/* --- Focus: Pomodoro timer + quick toggles -------------------------------- */
+
+.view--focus {
+  --focus-muted: rgba(244, 246, 245, 0.58);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+  padding-right: 0;
+  scrollbar-gutter: auto;
+  overflow: hidden;
+}
+
+.focus-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 0;
+  padding: 16px 18px;
+  border-radius: 20px;
+  text-align: center;
+  background:
+    radial-gradient(260px 180px at 50% 12%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 72%),
+    rgba(255, 255, 255, 0.04);
+}
+
+.focus-timer__head {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+
+.focus-modes {
+  font-size: 10px;
+}
+
+.focus-timer__clock {
+  margin-top: 4px;
+  font-size: 72px;
+  font-weight: 760;
+  line-height: 1;
+  letter-spacing: -0.055em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-timer[data-kind="short"] .focus-timer__clock,
+.focus-timer[data-kind="long"] .focus-timer__clock {
+  color: color-mix(in srgb, var(--accent) 82%, #ffffff);
+}
+
+.focus-timer__hint {
+  margin: 0;
+  max-width: 34ch;
+  min-height: 30px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--focus-muted);
+}
+
+.focus-progress {
+  width: 84%;
+  margin: 2px 0;
+}
+
+.focus-progress .progress__bar {
+  height: 5px;
+}
+
+.focus-timer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.focus-timer__done {
+  width: 100%;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--focus-muted);
+}
+
+.focus-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.focus-quick {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 16px;
+  border-radius: 20px;
+}
+
+.focus-net {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 64%;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-net svg {
+  flex: none;
+  color: color-mix(in srgb, var(--accent) 80%, #ffffff);
+}
+
+.focus-net__rate {
+  margin-left: 3px;
+  color: var(--focus-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.focus-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+
+.focus-length {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ink-dim);
+}
+
+.focus-length__input {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.focus-length__input input {
+  width: 52px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-length__input em {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--focus-muted);
+}
+
+.focus-lengths {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 13px;
+  border-radius: 18px;
+}
+
+.focus-lengths__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.focus-error {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+
+.quick-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 9px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 120ms var(--ease-out);
+}
+
+.quick-toggle:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--line-strong);
+}
+
+.quick-toggle:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.quick-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 1px;
+}
+
+.quick-toggle:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.quick-toggle[data-on="true"] {
+  border-color: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, 0.07));
+  background: color-mix(in srgb, var(--accent) 11%, rgba(255, 255, 255, 0.03));
+}
+
+.quick-toggle__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-dim);
+}
+
+.quick-toggle[data-on="true"] .quick-toggle__icon {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.quick-toggle__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.quick-toggle__label {
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-toggle__note {
+  font-size: 9px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--focus-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+/* --- Live audio visualizer (Media page) ----------------------------------- */
+
+.visualizer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.visualizer__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 40px;
+  padding: 0 2px;
+}
+
+.visualizer__bars span {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--accent) 88%, #ffffff),
+    color-mix(in srgb, var(--accent) 42%, transparent)
+  );
+  transition: height 90ms linear;
+  opacity: 0.9;
+}
+
+.visualizer__caption {
+  font-size: 9px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: var(--ink-faint, rgba(244, 246, 245, 0.44));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* --- Audio output picker (Media page) ------------------------------------- */
+
+.output-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.output-pick__label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--ink-dim);
+}
+
+.output-pick__select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.output-pick__select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.output-pick__select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 75%, #ffffff);
+  outline-offset: 1px;
+}
+
+/* --- Compact pill focus timer chip ---------------------------------------- */
+
+.compact__focus {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.compact__focus[data-running="false"] {
+  opacity: 0.72;
+}
+
+.compact__focus[data-done="true"] {
+  background: var(--accent);
+  color: #0b100e;
+}
+
+.status-pill__label--bt {
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+.quick-toggle--net {
+  grid-column: 1 / -1;
+  cursor: default;
+}
+
+.quick-toggle--net .quick-toggle__note {
+  font-variant-numeric: tabular-nums;
+}

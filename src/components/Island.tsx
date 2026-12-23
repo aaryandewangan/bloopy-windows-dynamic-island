@@ -12,6 +12,7 @@ import { useBloop } from "../hooks/useBloop";
 import { useNow } from "../hooks/useNow";
 import { useBloopVisi } from "../hooks/useBloopVisi";
 import { bridge, IS_MOCK } from "../services/bridge";
+import { playChime } from "../services/chime";
 import { compactCopy } from "../services/copy";
 import { formatGameTime, statFor } from "../services/hud";
 import { placeCursorTarget } from "../services/visi";
@@ -97,6 +98,9 @@ export function Island() {
     hardwareHistory,
     game,
     devices,
+    focus,
+    bluetooth,
+    network,
     eye,
     settings,
     weather,
@@ -115,6 +119,15 @@ export function Island() {
   const trackingEye = settings.eye_tracking ? eye : null;
   useBloopVisi({ command, media, notification, battery, hardware, game, devices, expanded, visi: settings.visi });
   const mediaArt = useMediaArt(media);
+  const focusWasRunning = useRef(false);
+
+  // Gentle chime when a focus/break phase finishes (settings → Focus chime).
+  useEffect(() => {
+    if (focusWasRunning.current && !focus.running && focus.finished && settings.focus_sound) {
+      playChime();
+    }
+    focusWasRunning.current = focus.running;
+  }, [focus.running, focus.finished, settings.focus_sound]);
 
   // Park the visi gaze target at the global cursor (watched by Rust even when
   // the pointer is outside the Bloop window).
@@ -220,6 +233,7 @@ export function Island() {
       ? `${weatherData.temperatureC}|${weatherData.condition}|${weatherData.isDay}|${conditionLabel(weatherData.code)}`
       : "";
   const hudKey = hudStats.map((stat) => `${stat.label}=${stat.value}`).join("|");
+  const focusKey = focus.running || focus.finished ? `${focus.running}|${focus.finished}|${focus.remaining_secs}` : "off";
   useLayoutEffect(() => {
     if (expanded) return;
     let width = MINI_PILL_WIDTH;
@@ -270,6 +284,7 @@ export function Island() {
     compactLocked,
     compactPinned,
     hudKey,
+    focusKey,
   ]);
 
   // Pointer over the collapsed island reveals the compact pill. Listening to
@@ -504,6 +519,24 @@ export function Island() {
             </>
           ) : null}
 
+          {compactMode === "pill" && (focus.running || focus.finished) && (
+            <span
+              className="compact__focus"
+              data-running={focus.running}
+              data-done={focus.finished}
+              title={
+                focus.finished
+                  ? "Focus timer finished"
+                  : `Focus timer · ${Math.ceil(focus.remaining_secs / 60)} min left`
+              }
+            >
+              <Icon name="timer" size={12} />
+              {focus.finished
+                ? "Done"
+                : `${String(Math.floor(focus.remaining_secs / 60)).padStart(2, "0")}:${String(focus.remaining_secs % 60).padStart(2, "0")}`}
+            </span>
+          )}
+
           {compactMode === "pill" && hasTrack && (
             <div className="compact__media" role="group" aria-label="Playback controls">
               <button
@@ -705,6 +738,9 @@ export function Island() {
             hardwareHistory={hardwareHistory}
             game={game}
             devices={devices}
+            focus={focus}
+            bluetooth={bluetooth}
+            network={network}
             eye={trackingEye}
             settings={settings}
             weather={weather}
