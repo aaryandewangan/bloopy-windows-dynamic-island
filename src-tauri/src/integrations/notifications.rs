@@ -79,6 +79,64 @@ pub struct NotificationInfo {
     pub body: String,
 }
 
+/// Notification access state: `allowed`, `denied`, `unspecified` or `unavailable`.
+pub fn access_status() -> &'static str {
+    #[cfg(windows)]
+    {
+        super::init_winrt();
+        use windows::UI::Notifications::Management::{
+            UserNotificationListener, UserNotificationListenerAccessStatus as Access,
+        };
+        let Ok(listener) = UserNotificationListener::Current() else {
+            return "unavailable";
+        };
+        map_access(listener.GetAccessStatus().unwrap_or(Access::Unspecified))
+    }
+    #[cfg(not(windows))]
+    {
+        "unavailable"
+    }
+}
+
+#[cfg(windows)]
+fn map_access(status: windows::UI::Notifications::Management::UserNotificationListenerAccessStatus) -> &'static str {
+    use windows::UI::Notifications::Management::UserNotificationListenerAccessStatus as Access;
+    match status {
+        Access::Allowed => "allowed",
+        Access::Denied => "denied",
+        _ => "unspecified",
+    }
+}
+
+/// Shows the Windows notification-access prompt. Only called from an explicit
+/// user action (onboarding or Settings), never on launch.
+pub fn request_access() -> &'static str {
+    #[cfg(windows)]
+    {
+        super::init_winrt();
+        use windows::UI::Notifications::Management::{
+            UserNotificationListener, UserNotificationListenerAccessStatus as Access,
+        };
+        let Ok(listener) = UserNotificationListener::Current() else {
+            return "unavailable";
+        };
+        let status = listener.GetAccessStatus().unwrap_or(Access::Unspecified);
+        let status = if status == Access::Unspecified {
+            listener
+                .RequestAccessAsync()
+                .and_then(|operation| operation.join())
+                .unwrap_or(Access::Unspecified)
+        } else {
+            status
+        };
+        map_access(status)
+    }
+    #[cfg(not(windows))]
+    {
+        "unavailable"
+    }
+}
+
 /// Starts the background thread that watches for new Windows notifications.
 pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
     let (dismiss_tx, dismiss_rx) = mpsc::channel::<DismissRequest>();
@@ -209,26 +267,20 @@ fn run_windows(app: AppHandle, state: Arc<AppState>, dismiss_rx: Receiver<Dismis
         return;
     };
 
-    let mut asked = false;
     let mut reported: Option<u8> = None;
     let mut seen: Option<HashSet<(u32, i64)>> = None;
     let mut last_published: Vec<NotificationEntry> = Vec::new();
 
     loop {
-        let mut status = listener
+        let status = listener
             .GetAccessStatus()
             .unwrap_or(Access::Unspecified);
 
-        if status == Access::Unspecified && !asked {
-            // Shows the Windows consent dialog the first time. If the user
-            // dismisses it, Bloop does not ask again in this run; it only
-            // watches for the setting to be turned on later.
-            asked = true;
-            status = listener
-                .RequestAccessAsync()
-                .and_then(|operation| operation.join())
-                .unwrap_or(Access::Unspecified);
-        }
+        /*
+         * Access is requested only from the explicit "Enable notifications"
+         * action (onboarding or Settings) via `request_access`; Bloop never
+         * pops a consent dialog on its own.
+         */
 
         if status != Access::Allowed {
             let code = status.0 as u8;

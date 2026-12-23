@@ -115,6 +115,7 @@ export function useBloop() {
   const [eye, setEye] = useState<EyeVector>(DEFAULT_EYE);
   const [settings, setSettings] = useState<BloopSettings>(DEFAULT_SETTINGS);
   const [expanded, setExpandedState] = useState(false);
+  const [ready, setReady] = useState(false);
 
   const expandedRef = useRef(false);
   const lastHoverRef = useRef(0);
@@ -241,8 +242,10 @@ export function useBloop() {
         if (!live.eye) setEye(snapshot.eye);
         settingsRef.current = snapshot.settings;
         setSettings(snapshot.settings);
+        setReady(true);
       } catch (error) {
         console.error("Bloop: could not connect to the backend", error);
+        if (!disposed) setReady(true);
       }
     };
 
@@ -390,6 +393,7 @@ export function useBloop() {
     settings,
     weather,
     expanded,
+    ready,
     toggle,
     hover,
     control,

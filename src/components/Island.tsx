@@ -11,7 +11,7 @@ import {
 import { useBloop } from "../hooks/useBloop";
 import { useNow } from "../hooks/useNow";
 import { useBloopVisi } from "../hooks/useBloopVisi";
-import { bridge } from "../services/bridge";
+import { bridge, IS_MOCK } from "../services/bridge";
 import { compactCopy } from "../services/copy";
 import { formatGameTime, statFor } from "../services/hud";
 import { placeCursorTarget } from "../services/visi";
@@ -22,6 +22,7 @@ import { Sparkline } from "./panels/shared";
 import { ActivityIndicator } from "./ActivityIndicator";
 import { Blob } from "./Blob";
 import { ExpandedPanel } from "./ExpandedPanel";
+import { Onboarding } from "./Onboarding";
 import { Icon } from "./icons";
 import { WeatherIcon } from "./WeatherIcon";
 import "../styles/island.css";
@@ -100,6 +101,7 @@ export function Island() {
     settings,
     weather,
     expanded,
+    ready,
     toggle,
     hover,
     control,
@@ -156,6 +158,12 @@ export function Island() {
         ? "pill"
         : "mini";
   const overlayPinned = gameHud && settings.game_overlay_pinned;
+  const showOnboarding = ready && !IS_MOCK && !settings.onboarding_completed;
+
+  // The first run opens the expanded panel to show the welcome screen.
+  useEffect(() => {
+    if (showOnboarding && !expanded) toggle();
+  }, [showOnboarding, expanded, toggle]);
   const hudFpsHistory = hardwareHistory
     .map((sample) => sample.fps)
     .filter((value): value is number => value != null && Number.isFinite(value));
@@ -360,7 +368,7 @@ export function Island() {
     // expand/collapse toggle with `data-no-toggle`.
     if ((event.target as HTMLElement).closest("[data-no-toggle]")) return;
     // A locked pill ignores body clicks so it cannot be opened by accident.
-    if (compactLocked) return;
+    if (compactLocked || showOnboarding) return;
     if (compactMode === "hidden") return;
     // A pinned game overlay stays put until it is unpinned.
     if (overlayPinned) return;
@@ -678,6 +686,15 @@ export function Island() {
         </div>
 
         <div className="island__expanded" aria-hidden={!expanded} inert={!expanded}>
+          {showOnboarding ? (
+            <Onboarding
+              settings={settings}
+              onSettings={updateSettings}
+              onDone={() => {
+                if (expanded) toggle();
+              }}
+            />
+          ) : (
           <ExpandedPanel
             command={command}
             media={media}
@@ -699,6 +716,7 @@ export function Island() {
             onSettings={updateSettings}
             onCollapse={toggle}
           />
+          )}
         </div>
       </div>
     </div>

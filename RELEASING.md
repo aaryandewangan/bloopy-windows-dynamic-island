@@ -1,0 +1,31 @@
+# Releasing Bloop
+
+1. Update the version in `package.json`, `src-tauri/Cargo.toml`,
+   `src-tauri/tauri.conf.json` and `packaging/store/make-store-msix.ps1`.
+2. Run `build.cmd`, confirm `release\Bloop.exe` and both runtime files exist.
+3. Build the portable ZIP from `README.txt`, `notifications-setup.cmd`,
+   `packaging\identity`, `packaging\notifications-setup.ps1` and
+   `release\Bloop.exe` + `PresentMon-2.3.1-x64.exe` + `WebView2Loader.dll`.
+4. Generate `SHA256SUMS.txt` with `Get-FileHash -Algorithm SHA256`.
+5. Create git tag `vX.Y.Z`, draft the GitHub release, attach the ZIP and
+   `SHA256SUMS.txt`.
+6. For the Store, build the MSIX with `packaging/store/make-store-msix.ps1`
+   and upload it to a Partner Center submission.
+
+## Release notes template
+
+### Bloop X.Y.Z
+
+**Portable (Windows x64):** `Bloop-X.Y.Z-portable-x64.zip`
+
+**Highlights**
+- 
+
+**Fixes**
+- 
+
+**Known limitations**
+- GPU load/temperature/VRAM require an NVIDIA GPU and driver.
+- FPS capture is optional (one administrator prompt) and off until enabled.
+- Notifications on the portable build need `notifications-setup.cmd`.
+- The portable build is unsigned, so Windows SmartScreen may warn.

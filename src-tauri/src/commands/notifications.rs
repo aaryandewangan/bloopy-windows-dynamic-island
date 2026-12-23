@@ -155,6 +155,24 @@ pub fn clear_notifications(
     Ok(remaining)
 }
 
+/// Current Windows notification-access state for onboarding and Settings:
+/// `allowed`, `denied`, `unspecified` or `unavailable`.
+#[tauri::command]
+pub fn notification_access_status() -> String {
+    crate::integrations::notifications::access_status().to_string()
+}
+
+/// Asks Windows for notification access (shows the consent prompt). Run on a
+/// worker because WinRT waits for the user's answer.
+#[tauri::command]
+pub async fn request_notification_access() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        crate::integrations::notifications::request_access().to_string()
+    })
+    .await
+    .map_err(|error| format!("notification access task failed: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

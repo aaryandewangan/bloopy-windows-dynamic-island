@@ -30,6 +30,13 @@ pub fn run() {
         return;
     }
 
+    // Only one island per signed-in Windows session. A second launch (for
+    // example double-clicking the Start menu entry again) exits quietly
+    // instead of stacking another Bloop on top of the first.
+    if !acquire_single_instance() {
+        return;
+    }
+
     tauri::Builder::default()
         // Local-only UI: let the camera and microphone tester panels open the
         // default devices through WebView2 without an extra browser prompt.
@@ -96,6 +103,8 @@ pub fn run() {
             commands::island::media_control,
             commands::island::set_mic_muted,
             commands::notifications::open_notification,
+            commands::notifications::notification_access_status,
+            commands::notifications::request_notification_access,
             commands::notifications::dismiss_notification,
             commands::notifications::clear_notifications,
             commands::fps::fps_capture_status,
@@ -124,6 +133,42 @@ pub fn run() {
                 }
             }
         });
+}
+
+/// Takes the per-session single-instance mutex. Returns `false` when another
+/// Bloop already holds it; the handle is intentionally kept for process life.
+#[cfg(windows)]
+fn acquire_single_instance() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+
+    const MUTEX_NAME: &str = "Local\\Bloop.Island.SingleInstance";
+    let wide: Vec<u16> = MUTEX_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+    match unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) } {
+        Ok(handle) => {
+            let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+            if already_exists {
+                // SAFETY: `handle` was just returned by CreateMutexW.
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                false
+            } else {
+                // Hold the mutex (and its kernel object) until the process ends.
+                std::mem::forget(handle);
+                true
+            }
+        }
+        // If the mutex cannot be created, let Bloop run rather than refusing.
+        Err(_) => true,
+    }
+}
+
+#[cfg(not(windows))]
+fn acquire_single_instance() -> bool {
+    true
 }
 
 /// A tray icon provides the only way to quit Bloop, since the island window has

@@ -52,6 +52,9 @@ pub struct FpsStatus {
 pub struct FpsCaptureStatus {
     /// The logon helper task is registered.
     pub installed: bool,
+    /// The helper task still points at a different (older) Bloop.exe, e.g.
+    /// after a Microsoft Store update changed the versioned package folder.
+    pub task_stale: bool,
     /// The helper wrote a status recently.
     pub helper_running: bool,
     pub fps: Option<f64>,
@@ -400,6 +403,60 @@ pub fn helper_installed() -> bool {
         .unwrap_or(false)
 }
 
+fn normalize_exe_path(path: &str) -> String {
+    let p = path.trim().trim_matches('"').trim();
+    let p = p.strip_prefix(r"\\?\").unwrap_or(p);
+    p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
+}
+
+fn task_matches_current_exe(task_command: &str) -> bool {
+    let Ok(current) = std::env::current_exe() else {
+        return true;
+    };
+    normalize_exe_path(&current.to_string_lossy()) == normalize_exe_path(task_command)
+}
+
+fn query_task_executable() -> Option<String> {
+    let script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
+        (Get-ScheduledTask -TaskName 'BloopFpsHelper' -ErrorAction SilentlyContinue) \
+        .Actions | ForEach-Object { $_.Execute }";
+    let output = Command::new("powershell.exe")
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script])
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
+}
+
+fn task_is_stale(installed: bool) -> bool {
+    if !installed {
+        return false;
+    }
+    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> =
+        std::sync::Mutex::new(None);
+    let now = std::time::Instant::now();
+    let Ok(mut cache) = CACHE.lock() else {
+        return false;
+    };
+    let expired = cache
+        .as_ref()
+        .map_or(true, |(at, _)| now.duration_since(*at) >= Duration::from_secs(10));
+    if expired {
+        *cache = Some((now, query_task_executable()));
+    }
+    match &*cache {
+        Some((_, Some(command))) => !task_matches_current_exe(command),
+        _ => false,
+    }
+}
+
 /// Current capture state for the Settings UI.
 pub fn capture_status() -> FpsCaptureStatus {
     let installed = helper_installed();
@@ -409,6 +466,7 @@ pub fn capture_status() -> FpsCaptureStatus {
         .is_some_and(|s| now_ms().saturating_sub(s.updated_ms) < 4000);
     FpsCaptureStatus {
         installed,
+        task_stale: task_is_stale(installed),
         helper_running: fresh,
         fps: status.as_ref().and_then(|s| s.fps),
         error: status.as_ref().and_then(|s| s.error.clone()),
@@ -475,4 +533,21 @@ pub fn disable_capture() -> Result<(), String> {
         write_request(None);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn task_paths_compare_case_insensitively_and_ignore_quotes() {
+        assert_eq!(
+            normalize_exe_path(r#""C:\Program Files\WindowsApps\App_1\Bloop.exe""#),
+            normalize_exe_path(r"\\?\c:\program files\windowsapps\app_1\bloop.exe")
+        );
+        assert_ne!(
+            normalize_exe_path(r"C:\Program Files\WindowsApps\App_1\Bloop.exe"),
+            normalize_exe_path(r"C:\Program Files\WindowsApps\App_2\Bloop.exe")
+        );
+    }
 }

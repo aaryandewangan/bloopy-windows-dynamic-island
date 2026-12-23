@@ -136,6 +136,15 @@ export function SettingsPanel({
   const [fpsCapture, setFpsCapture] = useState<FpsCaptureStatus>(DEFAULT_FPS_CAPTURE);
   const [fpsBusy, setFpsBusy] = useState(false);
   const [fpsNote, setFpsNote] = useState<string | null>(null);
+  const [notifStatus, setNotifStatus] = useState("checking");
+
+  const allowNotifications = () => {
+    setNotifStatus("asking");
+    void bridge
+      .requestNotificationAccess()
+      .then(setNotifStatus)
+      .catch(() => setNotifStatus("unavailable"));
+  };
 
   useEffect(() => {
     let alive = true;
@@ -148,6 +157,7 @@ export function SettingsPanel({
         .catch(() => undefined);
     };
     refresh();
+    void bridge.notificationAccessStatus().then(setNotifStatus).catch(() => setNotifStatus("unavailable"));
     const id = window.setInterval(refresh, 2000);
     return () => {
       alive = false;
@@ -159,8 +169,9 @@ export function SettingsPanel({
     if (fpsBusy) return;
     setFpsBusy(true);
     setFpsNote(null);
+    const enable = !fpsCapture.installed || fpsCapture.task_stale;
     void bridge
-      .setFpsCapture(!fpsCapture.installed)
+      .setFpsCapture(enable)
       .then((status) => setFpsCapture(status))
       .catch((error: unknown) => {
         setFpsNote(error instanceof Error ? error.message : String(error));
@@ -216,6 +227,7 @@ export function SettingsPanel({
     // Calendar notes are deliberately preserved: they are user data, not a preference.
     onSettings({
       spontaneous_enabled: DEFAULT_SETTINGS.spontaneous_enabled,
+      onboarding_completed: true,
       frequency: DEFAULT_SETTINGS.frequency,
       accent: DEFAULT_SETTINGS.accent,
       launch_on_startup: DEFAULT_SETTINGS.launch_on_startup,
@@ -555,22 +567,30 @@ export function SettingsPanel({
           description={
             fpsNote
               ? fpsNote
-              : fpsCapture.installed
-                ? fpsCapture.error
-                  ? `Enabled, but capture reported: ${fpsCapture.error}`
-                  : fpsCapture.helper_running
-                    ? "Active — live frame rate appears in the HUD while a game is running."
-                    : "Enabled — the helper starts with Windows and when you enable it."
-                : "Off. Enabling prompts for administrator approval once (Windows requires it to read frame timings); after that FPS starts automatically with every game."
+              : fpsCapture.task_stale
+                ? "Bloop was updated since FPS capture was enabled. Re-enable it to refresh the helper for this version (one administrator prompt)."
+                : fpsCapture.installed
+                  ? fpsCapture.error
+                    ? `Enabled, but capture reported: ${fpsCapture.error}`
+                    : fpsCapture.helper_running
+                      ? "Active — live frame rate appears in the HUD while a game is running."
+                      : "Enabled — the helper starts with Windows and when you enable it."
+                  : "Off. Enabling prompts for administrator approval once (Windows requires it to read frame timings); after that FPS starts automatically with every game."
           }
           control={
             <button
               type="button"
-              className={`btn btn--sm ${fpsCapture.installed ? "btn--ghost" : "btn--primary"}`}
+              className={`btn btn--sm ${fpsCapture.installed && !fpsCapture.task_stale ? "btn--ghost" : "btn--primary"}`}
               disabled={fpsBusy}
               onClick={toggleFpsCapture}
             >
-              {fpsBusy ? "Waiting…" : fpsCapture.installed ? "Disable" : "Enable FPS"}
+              {fpsBusy
+                ? "Waiting…"
+                : fpsCapture.task_stale
+                  ? "Re-enable FPS"
+                  : fpsCapture.installed
+                    ? "Disable"
+                    : "Enable FPS"}
             </button>
           }
         />
@@ -662,6 +682,39 @@ export function SettingsPanel({
 
       <section className="settings-card card">
         <header className="settings-card__head">
+          <span className="settings-card__title">Notifications</span>
+          <span className="settings-card__hint">
+            {notifStatus === "allowed" ? "Allowed"
+              : notifStatus === "denied" ? "Blocked in Windows Settings"
+              : notifStatus === "unavailable" ? "Needs app identity (Store build)"
+              : "Not enabled yet"}
+          </span>
+        </header>
+        <SettingRow
+          icon="bell"
+          title="Windows notification access"
+          description={
+            notifStatus === "allowed"
+              ? "Bloop can see new Windows notifications. Manage this in Windows Settings > Privacy & security > Notifications > Notification access."
+              : "Lets Bloop react to new notifications and list them on the Notifications page. Windows asks for permission once."
+          }
+          control={
+            notifStatus === "allowed" || notifStatus === "unavailable" ? null : (
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                disabled={notifStatus === "asking"}
+                onClick={allowNotifications}
+              >
+                {notifStatus === "asking" ? "Waiting…" : notifStatus === "denied" ? "Open Settings" : "Allow notifications"}
+              </button>
+            )
+          }
+        />
+      </section>
+
+      <section className="settings-card card">
+        <header className="settings-card__head">
           <span className="settings-card__title">System</span>
         </header>
         <SettingRow
@@ -693,6 +746,15 @@ export function SettingsPanel({
           microphone checks only run while you press Start and never leave this window.
         </p>
         <div className="about-actions">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => onSettings({ onboarding_completed: false })}
+            title="Open the welcome screen again"
+          >
+            <Icon name="sparkles" size={13} />
+            Show welcome again
+          </button>
           <button
             type="button"
             className={`btn ${confirmReset ? "btn--danger" : "btn--ghost"} btn--sm`}

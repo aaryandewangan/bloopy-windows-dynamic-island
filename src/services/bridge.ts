@@ -188,6 +188,8 @@ export const DEFAULT_VISI_SETTINGS: VisiSettings = {
 /** Mirrors `core::config::BloopSettings`. */
 export interface BloopSettings {
   spontaneous_enabled: boolean;
+  /** False until the first-run welcome has been finished or skipped. */
+  onboarding_completed: boolean;
   frequency: number;
   accent: string;
   launch_on_startup: boolean;
@@ -223,6 +225,7 @@ export interface BloopSettings {
 
 export const DEFAULT_SETTINGS: BloopSettings = {
   spontaneous_enabled: true,
+  onboarding_completed: false,
   frequency: 3,
   accent: "#B9F5D8",
   launch_on_startup: false,
@@ -291,6 +294,8 @@ export const DEFAULT_DEVICES: DeviceInfo = {
 /** Mirrors `integrations::fps::FpsCaptureStatus`. */
 export interface FpsCaptureStatus {
   installed: boolean;
+  /** The helper task still points at an older Bloop.exe (e.g. after an update). */
+  task_stale: boolean;
   helper_running: boolean;
   fps: number | null;
   error: string | null;
@@ -298,6 +303,7 @@ export interface FpsCaptureStatus {
 
 export const DEFAULT_FPS_CAPTURE: FpsCaptureStatus = {
   installed: false,
+  task_stale: false,
   helper_running: false,
   fps: null,
   error: null,
@@ -581,6 +587,18 @@ export const bridge = {
   async resetIslandPosition(): Promise<void> {
     if (IS_MOCK) return;
     await invoke("reset_island_position");
+  },
+
+  /** `allowed`, `denied`, `unspecified` or `unavailable`. */
+  async notificationAccessStatus(): Promise<string> {
+    if (IS_MOCK) return "allowed";
+    return invoke<string>("notification_access_status");
+  },
+
+  /** Shows the Windows notification-access prompt (explicit user action). */
+  async requestNotificationAccess(): Promise<string> {
+    if (IS_MOCK) return "allowed";
+    return invoke<string>("request_notification_access");
   },
 
   async fpsCaptureStatus(): Promise<FpsCaptureStatus> {

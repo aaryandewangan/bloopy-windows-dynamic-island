@@ -288,6 +288,8 @@ impl VisiSettings {
 pub struct BloopSettings {
     /// Whether Bloop may perform spontaneous idle animations.
     pub spontaneous_enabled: bool,
+    /// False until the first-run welcome has been finished or skipped.
+    pub onboarding_completed: bool,
     /// Liveliness from 1 (calm, rare) to 5 (lively, frequent).
     pub frequency: u8,
     /// Blob body colour as `#RRGGBB`.
@@ -345,6 +347,7 @@ impl Default for BloopSettings {
     fn default() -> Self {
         Self {
             spontaneous_enabled: true,
+            onboarding_completed: false,
             frequency: 3,
             accent: DEFAULT_ACCENT.to_string(),
             launch_on_startup: false,

@@ -13,6 +13,12 @@ and what's playing, and expands into a control panel when clicked.
 
 **Download:** grab the latest portable build (Windows x64) from
 [Releases](https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest).
+Checksums are attached to every release. See [PRIVACY.md](PRIVACY.md),
+[SUPPORT.md](SUPPORT.md) and [RELEASING.md](RELEASING.md).
+
+**First run:** Bloop opens a short welcome where you pick your city, accent and
+surface style and can enable notifications and optional FPS capture. Only one
+copy runs per Windows session; launching again simply exits.
 
 ## Screenshots
 
