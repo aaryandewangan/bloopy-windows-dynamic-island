@@ -2,6 +2,9 @@
 
 _Last updated: 23 December 2026_
 
+Published online at
+<https://aaryandewangan.github.io/bloopy-windows-dynamic-island/privacy.html>.
+
 Bloop is a local-first Windows desktop companion published by Bloopy ("we",
 "us"). It has no accounts, no ads, no analytics and no telemetry. This policy
 explains what stays on your PC and what leaves it.
@@ -85,5 +88,6 @@ Notifications. Disable FPS capture in Settings, which removes the helper task.
 
 ## Contact
 
-Questions about this policy: **SUPPORT_EMAIL_PLACEHOLDER**
+Questions about this policy: open an issue at
+<https://github.com/aaryandewangan/bloopy-windows-dynamic-island/issues>.
 

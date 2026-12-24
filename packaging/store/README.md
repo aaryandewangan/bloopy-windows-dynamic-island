@@ -69,7 +69,11 @@ Store.
 1. In Partner Center, open the reserved app → **Packages → Upload package** and
    choose `packaging\store\out\Bloop_<version>_x64.msix`.
 2. Fill in the Store listing (description, screenshots, category, age rating,
-   support/privacy details — Bloop does not collect or send any data).
+   support/privacy details). Prepared copy and direct answers are in
+   [`listing.md`](listing.md); use the hosted privacy policy
+   <https://aaryandewangan.github.io/bloopy-windows-dynamic-island/privacy.html>
+   and support page
+   <https://aaryandewangan.github.io/bloopy-windows-dynamic-island/support.html>.
 3. Submit for certification. After it is published, anyone can install Bloop
    from the Store; the Store handles updates.
 
@@ -85,15 +89,18 @@ Store.
 
 ## Status / what is not verified yet
 
-- The template manifest and pack script have been checked with a stub
-  `makeappx.exe` (placeholder replacement, XML validity, staging layout) but
-  have **not** been through a real `makeappx`/Store build yet, because no
-  Partner Center publisher identity or Windows SDK is available on this
-  development machine. Do not treat the first real submission as
-  turnkey-verified until Partner Center accepts it.
+- `out\Bloop_0.2.0.0_x64.msix` (8,280,081 bytes) has been built locally with
+  the real Windows SDK `makeappx.exe` and the reserved Partner Center identity
+  from `out\staging\AppxManifest.xml` (Name
+  `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
+  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 0.2.0.0). The package is
+  unsigned on purpose and has **not been uploaded or certified** in Partner
+  Center yet; do not call it Store-available until certification passes.
 - The packaged `StartupTask` code path in `src-tauri\src\integrations\startup.rs`
-  is written but, for the same reason, has only been exercised through its
-  fallback (portable / local sparse builds use the per-user `Run` key).
+  is written but has only been exercised through its fallback (portable / local
+  sparse builds use the per-user `Run` key). Verify it after installing a
+  Store-signed build.
 - Store certification may ask for a written justification for full-trust
-  desktop apps / notification access; mention that Bloop is a tray companion
-  that reacts to notifications and never sends data off the PC.
+  desktop apps / notification access; the prepared text is in
+  [`listing.md`](listing.md). Bloop is a tray companion that reacts to
+  notifications; it never hooks games or sends notification text off the PC.

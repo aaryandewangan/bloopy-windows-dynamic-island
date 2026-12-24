@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Bloop</title>
+  <meta name="description" content="Bloop's privacy policy: what stays on your PC, what leaves it, and what Bloop never does.">
+  <meta name="theme-color" content="#f2ecdf">
+  <meta property="og:title" content="Privacy Policy — Bloop">
+  <meta property="og:description" content="Bloop is local-first: no accounts, no ads, no analytics and no telemetry.">
+  <meta property="og:type" content="article">
+  <link rel="icon" href="assets/bloop-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Schibsted+Grotesk:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to policy</a>
+  <div class="site">
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="Bloop home">
+        <img src="assets/bloop-logo.png" alt="" width="34" height="34">
+        <b>Bloop</b>
+      </a>
+      <nav class="topbar__meta" aria-label="Site">
+        <a href="support.html">Support</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest">Download</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="doc" id="main">
+      <div class="doc__main">
+        <header class="doc__header">
+          <p class="doc__kicker">Bloop legal</p>
+          <h1>Privacy <em>policy.</em></h1>
+          <p class="doc__lede">
+            Bloop is a local-first Windows desktop companion published by Bloopy
+            (&ldquo;we&rdquo;, &ldquo;us&rdquo;). It has no accounts, no ads, no analytics and no
+            telemetry. This policy explains what stays on your PC and what leaves it.
+          </p>
+          <p class="doc__updated">Last updated: 23 December 2026</p>
+        </header>
+
+        <section id="stored" aria-labelledby="h-stored">
+          <h2 id="h-stored"><span class="num">01</span>Data stored on your PC</h2>
+          <p>
+            Bloop stores preferences (look, weather city, calendar notes, game HUD
+            settings, Bloop character, onboarding state) in <code>settings.json</code> under
+            your Windows AppData folder. Fetched lyrics are cached locally (for up to 14
+            days) so repeats work offline; lyrics offset, per-game HUD profiles,
+            notification preferences and the game-HUD monitor option live in the same
+            settings file. The optional FPS helper writes temporary status files (FPS, 1%
+            low and recent frame times) under <code>%LOCALAPPDATA%\Bloop\fps</code>. This
+            data never leaves your PC and is removed when you uninstall the app.
+          </p>
+        </section>
+
+        <section id="internet" aria-labelledby="h-internet">
+          <h2 id="h-internet"><span class="num">02</span>Data sent over the internet</h2>
+          <p>Only when needed for a feature you use, and only the minimum required:</p>
+          <ul>
+            <li>
+              <strong>Weather:</strong> your city name (or approximate city derived from
+              your public IP) is sent to Open-Meteo. IP geolocation uses get.geojs.io,
+              falling back to ipinfo.io; the result is cached locally.
+            </li>
+            <li>
+              <strong>Lyrics:</strong> the song title/artist/album is sent to LRCLIB
+              (lrclib.net); the returned lyrics are cached locally so the same track
+              doesn&rsquo;t need to be fetched again.
+            </li>
+            <li>
+              <strong>Artwork:</strong> the song/show/movie title is sent to the iTunes
+              Search API or TVmaze when the playing app provides no artwork.
+            </li>
+          </ul>
+          <p>
+            Request logs at those providers may include your IP address; their own
+            privacy policies apply. Bloop sends no identifiers, history or device IDs.
+          </p>
+        </section>
+
+        <section id="camera" aria-labelledby="h-camera">
+          <h2 id="h-camera"><span class="num">03</span>Camera and microphone</h2>
+          <p>
+            Bloop shows which apps are using the camera or microphone by reading
+            Windows&rsquo; local capability-access records, and can mute/unmute the default
+            microphone. The Privacy page&rsquo;s camera and microphone tests run entirely on
+            your PC: the preview is never recorded, saved or uploaded, and stops when you
+            leave the page.
+          </p>
+        </section>
+
+        <section id="notifications" aria-labelledby="h-notifications">
+          <h2 id="h-notifications"><span class="num">04</span>Notifications and media</h2>
+          <p>
+            With your permission, Bloop reads Windows notifications and the active media
+            session (title, artist, playback state) through Windows&rsquo; own APIs so it can
+            show them and react. Notification text is not sent anywhere. Grouping happens
+            on this PC, and snoozing only hides a notification in Bloop&rsquo;s page for the
+            chosen time (it stays in the Windows Action Center and returns when the snooze
+            ends or Bloop restarts).
+          </p>
+        </section>
+
+        <section id="local" aria-labelledby="h-local">
+          <h2 id="h-local"><span class="num">05</span>Audio, network and Bluetooth</h2>
+          <p>
+            The optional Media-page visualizer listens to your default audio output with
+            WASAPI loopback only while the Media page is open. Samples are reduced to 16
+            volume bands in memory and are never recorded, saved or transmitted. The
+            output switcher, Wi-Fi/Bluetooth radio toggles, Wi-Fi SSID/signal, network
+            speed and Bluetooth battery levels are read and changed locally through
+            Windows APIs; none of this is sent anywhere. GPU load and VRAM are read
+            locally from nvidia-smi when available or from Windows&rsquo; GPU performance
+            counters on other adapters (AMD, Intel or NVIDIA).
+          </p>
+        </section>
+
+        <section id="fps" aria-labelledby="h-fps">
+          <h2 id="h-fps"><span class="num">06</span>FPS capture (optional, off by default)</h2>
+          <p>
+            Enabling FPS capture shows one administrator prompt and registers a per-user
+            logon task that runs the bundled PresentMon 2.3.1 tool for the running game.
+            PresentMon uses Windows ETW only; Bloop never hooks or injects into games. FPS
+            data stays on your PC. You can disable it at any time in Settings.
+          </p>
+        </section>
+
+        <section id="never" aria-labelledby="h-never">
+          <h2 id="h-never"><span class="num">07</span>What we never do</h2>
+          <p>
+            No account, no telemetry, no crash uploads, no advertising, no selling data,
+            and no access to files beyond Bloop&rsquo;s own settings.
+          </p>
+        </section>
+
+        <section id="children" aria-labelledby="h-children">
+          <h2 id="h-children"><span class="num">08</span>Children</h2>
+          <p>
+            Bloop is a general-purpose desktop utility and is not directed to children
+            under 13.
+          </p>
+        </section>
+
+        <section id="choices" aria-labelledby="h-choices">
+          <h2 id="h-choices"><span class="num">09</span>Your choices</h2>
+          <p>
+            Clear weather/lyrics data by clearing the app&rsquo;s local data or uninstalling.
+            Revoke notification access in Windows Settings &gt; Privacy &amp; security &gt;
+            Notifications. Disable FPS capture in Settings, which removes the helper task.
+          </p>
+        </section>
+
+        <section id="contact" aria-labelledby="h-contact">
+          <h2 id="h-contact"><span class="num">10</span>Contact</h2>
+          <p>
+            Questions about this policy? Open an issue at
+            <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/issues">github.com/aaryandewangan/bloopy-windows-dynamic-island/issues</a>.
+          </p>
+          <div class="callout">
+            <p>
+              <strong>Nothing to sell.</strong> Bloop has no account, no profile and no
+              analytics. The only network lookups are weather, lyrics and artwork.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="toc" aria-label="On this page">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#stored">Data stored on your PC</a></li>
+          <li><a href="#internet">Data sent over the internet</a></li>
+          <li><a href="#camera">Camera and microphone</a></li>
+          <li><a href="#notifications">Notifications and media</a></li>
+          <li><a href="#local">Audio, network and Bluetooth</a></li>
+          <li><a href="#fps">FPS capture</a></li>
+          <li><a href="#never">What we never do</a></li>
+          <li><a href="#children">Children</a></li>
+          <li><a href="#choices">Your choices</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ol>
+      </aside>
+    </main>
+
+    <footer class="foot">
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest">Releases</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island">Source</a>
+      </nav>
+      <span>Bloop 0.2.0 &middot; Bloopy</span>
+    </footer>
+  </div>
+</body>
+</html>

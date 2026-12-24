@@ -9,7 +9,10 @@
   Windows Settings > Privacy & security > Notifications > Notification access.
   The portable build also needs `notifications-setup.cmd` (Developer Mode).
 - **Weather or lyrics missing:** check your internet connection and the city in
-  Settings. GPU cards require an NVIDIA GPU and driver.
+  Settings.
+- **GPU temperature missing:** GPU temperature needs an NVIDIA GPU with
+  `nvidia-smi`; AMD and Intel adapters report load and VRAM through Windows GPU
+  counters instead.
 - **Bloop disappeared:** look for the tray icon and right-click > Quit Bloop,
   then start Bloop again. Only one copy runs at a time.
 - **Pill is locked (clicks pass through):** right-click the tray icon and
@@ -21,4 +24,7 @@ Open an issue at
 https://github.com/aaryandewangan/bloopy-windows-dynamic-island/issues with
 your Windows version, what you did, and what you expected.
 
-Contact: **SUPPORT_EMAIL_PLACEHOLDER**
+Contact: GitHub Issues only (no support inbox or email).
+
+Also online at
+<https://aaryandewangan.github.io/bloopy-windows-dynamic-island/support.html>.

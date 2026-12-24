@@ -10,7 +10,11 @@
 5. Create git tag `vX.Y.Z`, draft the GitHub release, attach the ZIP and
    `SHA256SUMS.txt`.
 6. For the Store, build the MSIX with `packaging/store/make-store-msix.ps1`
-   and upload it to a Partner Center submission.
+   and upload it to a Partner Center submission. Use the listing copy and
+   declarations in `packaging/store/listing.md`.
+7. Keep the public `docs/` pages (privacy, support, index) in sync with
+   `PRIVACY.md` and `SUPPORT.md`; GitHub Pages serves them from `main`/`docs`,
+   so push any changes before submitting the Store listing.
 
 ## Release notes template
 

@@ -14,7 +14,11 @@ and what's playing, and expands into a control panel when clicked.
 **Download:** grab the latest portable build (Windows x64) from
 [Releases](https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest).
 Checksums are attached to every release. See [PRIVACY.md](PRIVACY.md),
-[SUPPORT.md](SUPPORT.md) and [RELEASING.md](RELEASING.md).
+[SUPPORT.md](SUPPORT.md) and [RELEASING.md](RELEASING.md). The policy and quick
+fixes are also published online at
+<https://aaryandewangan.github.io/bloopy-windows-dynamic-island/privacy.html>
+and
+<https://aaryandewangan.github.io/bloopy-windows-dynamic-island/support.html>.
 
 **First run:** Bloop opens a short welcome where you pick your city, accent and
 surface style and can enable notifications and optional FPS capture. Only one
@@ -295,13 +299,17 @@ users need no Developer Mode, no setup script and no certificate — only the
 one-time "Allow" prompt for notification access. The Store re-signs MSIX
 submissions for free, so no code-signing certificate purchase is needed.
 
-Preparing the MSIX needs your Partner Center developer account and the app
-identity values from it (Package/Identity/Name, Package/Identity/Publisher,
-Publisher display name) — those can only be created by the account owner. The
-manifest template, `make-store-msix.ps1` pack script and step-by-step Partner
-Center instructions are in
-[`packaging/store/README.md`](packaging/store/README.md). The Store MSIX also
-switches the `Startup` setting to the packaged `BloopStartup` startup task.
+The 0.2.0.0 MSIX has been built locally with the Windows SDK `makeappx.exe`
+from the Partner Center identity
+(`packaging\store\out\Bloop_0.2.0.0_x64.msix`, git-ignored); it is **not yet
+uploaded or certified** in Partner Center. The manifest template,
+`make-store-msix.ps1` pack script, submission checklist and step-by-step
+Partner Center instructions are in
+[`packaging/store/README.md`](packaging/store/README.md) and
+[`packaging/store/listing.md`](packaging/store/listing.md). The Store MSIX also
+switches the `Startup` setting to the packaged `BloopStartup` startup task;
+that branch is written but has not yet been exercised in a real packaged
+install from the Store.
 
 ## Toolchain on this machine (GNU fallback)
 
@@ -388,8 +396,10 @@ src-tauri/
 packaging/
   identity/                     Sparse package manifest + logos (local notification identity)
   notifications-setup.ps1       Register / status / unregister the local identity
-  store/                        Microsoft Store MSIX manifest template, pack script, guide
+  store/                        Microsoft Store MSIX manifest template, pack script, guide, listing kit
 notifications-setup.cmd         Shortcut to packaging\notifications-setup.ps1
+docs/                           GitHub Pages: privacy policy, support and index pages
+store-assets/                   Logo and 1920x1080 Store/README screenshots (not used on the website)
 ```
 
 `src-tauri/src/core/config.rs` is the source of truth for logical layout
@@ -404,12 +414,11 @@ These are honest gaps, not hidden placeholders:
   only works when Bloop has a package identity with the `userNotificationListener`
   capability and the user has allowed notification access. Locally that means
   `notifications-setup.cmd` plus Developer Mode (sparse package, per user,
-  points at `release\`). For everyone else it means shipping the Store MSIX —
-  which needs a Partner Center account and publisher identity that only the app
-  owner can create. The MSIX has not been built with a real `makeappx` or
-  submitted to the Store yet: the pack script was only exercised with a stub
-  `makeappx.exe`, and the manifest template has not been validated by Partner
-  Center.
+  points at `release\`). For everyone else it means installing the Microsoft
+  Store build. The 0.2.0.0 MSIX has been built locally with the real
+  `makeappx.exe` and the reserved Partner Center identity, but it has **not been
+  uploaded or certified** in Partner Center yet; until it is published, the
+  portable build is the only public download.
 - **Notification limits.** Only toast notifications are read
   (`NotificationKinds::Toast`), not tiles or badges. The Action Center is polled
   every 2 seconds, so a reaction can lag by up to ~2 s. If several toasts arrive
@@ -447,15 +456,14 @@ These are honest gaps, not hidden placeholders:
 - **Primary monitor only.** Bloop pins itself to the top center of the primary
   monitor and re-centers when the display scale factor changes, but there is no
   tray option to move it to another monitor.
-- **No signed installer yet / single-instance guard.** `build.cmd` produces a
-  portable `release\Bloop.exe` (`--no-bundle`). The Store MSIX template, pack
-  script and guide exist in `packaging\store\`, but no MSIX has been built with
-  a real Windows SDK / Partner Center identity yet. The packaged
-  `StartupTask` branch in `integrations/startup.rs` (used by an MSIX install)
-  is written but has only been exercised through its Run-key fallback in
-  unpackaged and sparse-identity runs; it is not yet verified against a real
-  packaged install. Launching Bloop while it is already running starts a second
-  island — quit the existing one from the tray first. The GNU toolchain used
-  here is an unofficial Tauri configuration (see above).
+- **Public build still unsigned; Store package pending.** `build.cmd` produces
+  a portable `release\Bloop.exe` (`--no-bundle`), so SmartScreen may warn. The
+  unsigned Store MSIX has been built locally
+  (`packaging\store\out\Bloop_0.2.0.0_x64.msix`) and is waiting for Partner
+  Center upload and certification. The packaged `StartupTask` branch in
+  `integrations/startup.rs` (used by an MSIX install) is written but has only
+  been exercised through its Run-key fallback in unpackaged and sparse-identity
+  runs; it is not yet verified against a real packaged install. The GNU
+  toolchain used here is an unofficial Tauri configuration (see above).
 - **Browser preview is mock-only.** In a plain browser the bridge substitutes
   sample data; only the Tauri window talks to the real backend.

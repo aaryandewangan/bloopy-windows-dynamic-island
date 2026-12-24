@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support — Bloop</title>
+  <meta name="description" content="Quick fixes and how to report an issue for Bloop, the local-first Windows desktop companion.">
+  <meta name="theme-color" content="#f2ecdf">
+  <meta property="og:title" content="Support — Bloop">
+  <meta property="og:description" content="Quick fixes and how to report an issue for Bloop.">
+  <meta property="og:type" content="article">
+  <link rel="icon" href="assets/bloop-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Schibsted+Grotesk:wght@400;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to support</a>
+  <div class="site">
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="Bloop home">
+        <img src="assets/bloop-logo.png" alt="" width="34" height="34">
+        <b>Bloop</b>
+      </a>
+      <nav class="topbar__meta" aria-label="Site">
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest">Download</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island">GitHub</a>
+      </nav>
+    </header>
+
+    <main class="doc" id="main">
+      <div class="doc__main">
+        <header class="doc__header">
+          <p class="doc__kicker">Bloop support</p>
+          <h1>Quick <em>fixes.</em></h1>
+          <p class="doc__lede">
+            Most Bloop quirks have a one-step answer. If none of these help, open an
+            issue on GitHub with your Windows version and what happened.
+          </p>
+          <div class="actions">
+            <a class="btn" href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/issues/new/choose">Report an issue</a>
+            <a class="btn btn--plain" href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest">Download Bloop</a>
+          </div>
+        </header>
+
+        <section id="fps" aria-labelledby="h-fps">
+          <h2 id="h-fps"><span class="num">01</span>FPS shows &ldquo;&mdash;&rdquo;</h2>
+          <p>
+            Enable FPS capture in Settings (one administrator prompt). After a Store
+            update, click <strong>Re-enable FPS</strong> if the helper points at the old
+            version.
+          </p>
+        </section>
+
+        <section id="notifications" aria-labelledby="h-notifications">
+          <h2 id="h-notifications"><span class="num">02</span>Notifications are empty</h2>
+          <p>
+            Allow notification access in Settings, or in Windows Settings &gt; Privacy
+            &amp; security &gt; Notifications &gt; Notification access. The portable build
+            also needs <code>notifications-setup.cmd</code> (Developer Mode).
+          </p>
+        </section>
+
+        <section id="weather" aria-labelledby="h-weather">
+          <h2 id="h-weather"><span class="num">03</span>Weather or lyrics missing</h2>
+          <p>Check your internet connection and the city in Settings.</p>
+        </section>
+
+        <section id="gpu" aria-labelledby="h-gpu">
+          <h2 id="h-gpu"><span class="num">04</span>GPU temperature missing</h2>
+          <p>
+            GPU temperature needs an NVIDIA GPU with <code>nvidia-smi</code>; AMD and
+            Intel adapters report load and VRAM through Windows GPU counters instead.
+          </p>
+        </section>
+
+        <section id="disappeared" aria-labelledby="h-disappeared">
+          <h2 id="h-disappeared"><span class="num">05</span>Bloop disappeared</h2>
+          <p>
+            Look for the tray icon and right-click &gt; Quit Bloop, then start Bloop
+            again. Only one copy runs at a time.
+          </p>
+        </section>
+
+        <section id="locked" aria-labelledby="h-locked">
+          <h2 id="h-locked"><span class="num">06</span>Pill is locked (clicks pass through)</h2>
+          <p>Right-click the tray icon and untick &ldquo;Lock pill&rdquo;.</p>
+        </section>
+
+        <section id="report" aria-labelledby="h-report">
+          <h2 id="h-report"><span class="num">07</span>Report an issue</h2>
+          <p>
+            Open an issue at
+            <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/issues">github.com/aaryandewangan/bloopy-windows-dynamic-island/issues</a>
+            with your Windows version, what you did, and what you expected.
+          </p>
+          <div class="callout">
+            <p>
+              <strong>Contact:</strong> GitHub Issues only. Bloop has no support inbox
+              and no telemetry; issues are the fastest way to reach us.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <aside class="toc" aria-label="On this page">
+        <b>On this page</b>
+        <ol>
+          <li><a href="#fps">FPS shows &ldquo;&mdash;&rdquo;</a></li>
+          <li><a href="#notifications">Notifications are empty</a></li>
+          <li><a href="#weather">Weather or lyrics missing</a></li>
+          <li><a href="#gpu">GPU temperature missing</a></li>
+          <li><a href="#disappeared">Bloop disappeared</a></li>
+          <li><a href="#locked">Pill is locked</a></li>
+          <li><a href="#report">Report an issue</a></li>
+        </ol>
+      </aside>
+    </main>
+
+    <footer class="foot">
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/latest">Releases</a>
+        <a href="https://github.com/aaryandewangan/bloopy-windows-dynamic-island">Source</a>
+      </nav>
+      <span>Bloop 0.2.0 &middot; Bloopy</span>
+    </footer>
+  </div>
+</body>
+</html>
