@@ -9,10 +9,11 @@ import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { TCMusic } from "./TCMusic";
 import { TCSimple } from "./TCSimple";
+
 export type BloopState = ReturnType<typeof useBloop>;
 export const TC_TABS = [
   { id: "home", icon: "home", label: "Home" },
-  { id: "pulse", icon: "sparkle", label: "Pulse" },
+  { id: "performance", icon: "performance", label: "Performance" },
   { id: "music", icon: "music", label: "Music" },
   { id: "now", icon: "live", label: "Now" },
   { id: "focus", icon: "timer", label: "Timer" },

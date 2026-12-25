@@ -38,6 +38,7 @@ gauge: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="m12 14 4-5" /><circle cx="12"
 bolt: <path d="M13.5 2.5 5 13.5h6l-1 8 9-11.5h-6Z" />,
 copy: <><rect x="8.5" y="8.5" width="11" height="12" rx="2.5" /><path d="M15.5 8.5V6a2.5 2.5 0 0 0-2.5-2.5H6A2.5 2.5 0 0 0 3.5 6v8A2.5 2.5 0 0 0 6 16.5h2.5" /></>,
 send: <path d="M21 3 3 10.5l7.5 3L14 21Z" />,
+performance: <><path d="M3 13h3.5l2.6-7.5 4.2 13 2.7-8 1.6 2.5H21" /></>,
 };
 export function TCIcon({ name, size = 22, className = "" }: { name: string; size?: number; className?: string }) {
   return (

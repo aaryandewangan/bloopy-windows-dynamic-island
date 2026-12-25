@@ -3,10 +3,11 @@ import type { BloopState, TCTabId } from "./TCPanel";
 import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { bridge } from "../services/bridge";
+import { Performance } from "./TCPerf";
 
 type Props = { tab: TCTabId; b: BloopState };
 export function TCSimple({ tab, b }: Props) {
-  if (tab === "pulse") return <Pulse b={b} />;
+  if (tab === "performance") return <Performance b={b} />;
   if (tab === "now") return <Now b={b} />;
   if (tab === "focus") return <Focus b={b} />;
   if (tab === "modes") return <Modes b={b} />;
@@ -14,27 +15,6 @@ export function TCSimple({ tab, b }: Props) {
   if (tab === "notes") return <Notes b={b} />;
   if (tab === "calendar") return <Calendar b={b} />;
   return <About />;
-}
-function Stat({ label, value, pct }: { label: string; value: string; pct?: number }) {
-  return <div className="tc-stat"><span>{label}</span><b>{value}</b>{pct != null && <i><em style={{ width: `${Math.max(4, Math.min(100, pct))}%` }} /></i>}</div>;
-}
-function Pulse({ b }: { b: BloopState }) {
-  const h = b.hardware;
-  const g = b.game;
-  return (
-    <div className="tc-page">
-      <div className="tc-page__head"><Orb size={64} mood={g.active ? "happy" : "idle"} /><div><h1>{g.active ? g.name : "Performance"}</h1><p>{g.active ? "Game session running" : "Live hardware and frame data"}</p></div></div>
-      <div className="tc-grid3">
-        <Stat label="CPU" value={`${Math.round(h.cpu_percent)}%`} pct={h.cpu_percent} />
-        <Stat label="Memory" value={`${Math.round(h.memory_percent)}%`} pct={h.memory_percent} />
-        <Stat label="GPU" value={h.gpu_percent != null ? `${Math.round(h.gpu_percent)}%` : "—"} pct={h.gpu_percent ?? undefined} />
-        <Stat label="Disk" value={`${Math.round(h.disk_percent)}%`} pct={h.disk_percent} />
-        <Stat label="FPS" value={h.fps != null ? `${Math.round(h.fps)}` : "—"} />
-        <Stat label="1% low" value={h.fps_low != null ? `${Math.round(h.fps_low)}` : "—"} />
-      </div>
-      <p className="tc-note">{h.gpu_name || "No GPU telemetry exposed"} · FPS appears only during a captured game with PresentMon enabled.</p>
-    </div>
-  );
 }
 function Row({ icon, label, value }: { icon: string; label: string; value: string }) {
   return <div className="tc-row tc-row--static"><TCIcon name={icon} size={19} /><span className="tc-row__text"><b>{label}</b><small>{value}</small></span></div>;

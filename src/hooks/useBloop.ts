@@ -261,12 +261,37 @@ export function useBloop() {
         if (!live.battery) setBattery(snapshot.battery);
         if (!live.hardware) {
           setHardware(snapshot.hardware);
-          setHardwareHistory([
-            hardwareSample(
-              snapshot.hardware,
-              snapshot.game.active ? snapshot.game.cpu_percent : null,
-            ),
-          ]);
+          const sample = hardwareSample(
+            snapshot.hardware,
+            snapshot.game.active ? snapshot.game.cpu_percent : null,
+          );
+          if (IS_MOCK) {
+            // Browser preview only: seed a readable history so the graph is populated on load.
+            const clamp = (v: number, min = 0, max = 100) => Math.max(min, Math.min(max, v));
+            const seeded = Array.from({ length: 45 }, (_, i) => {
+              const wave = Math.sin(i * 0.55) * 0.5 + Math.sin(i * 0.21 + 1.3) * 0.5;
+              return {
+                ...sample,
+                cpu_percent: Math.round(clamp(sample.cpu_percent + wave * 9 + Math.sin(i * 0.27) * 4) * 10) / 10,
+                memory_percent: Math.round(clamp(sample.memory_percent + wave * 2.2) * 10) / 10,
+                gpu_percent:
+                  sample.gpu_percent != null
+                    ? Math.round(clamp(sample.gpu_percent + Math.cos(i * 0.42) * 11 + wave * 5) * 10) / 10
+                    : null,
+                fps:
+                  sample.fps != null
+                    ? Math.round(Math.max(30, sample.fps + Math.sin(i * 0.8) * 12 + Math.cos(i * 0.31) * 6))
+                    : null,
+                fps_low:
+                  sample.fps_low != null
+                    ? Math.round(Math.max(20, sample.fps_low + Math.sin(i * 0.7 + 0.8) * 8))
+                    : null,
+              };
+            });
+            setHardwareHistory([...seeded, sample]);
+          } else {
+            setHardwareHistory([sample]);
+          }
         }
         if (!live.game) setGame(snapshot.game);
         if (!live.devices) setDevices(snapshot.devices);

@@ -4,7 +4,7 @@ import { useNow } from "../hooks/useNow";
 import { usePlaybackPosition, useLyrics } from "../hooks/useLyrics";
 import { activeLineIndex } from "../services/lyrics";
 import { useMediaArt } from "../services/mediaArt";
-import { Orb } from "./Orb";
+import { EyeTrackingProvider, Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { TCPanel } from "./TCPanel";
 import "./twocode.css";
@@ -38,6 +38,7 @@ export function TwoCodeIsland() {
     b.toggle();
   };
   return (
+    <EyeTrackingProvider enabled={settings.eye_tracking}>
     <div className="tc-stage" data-style={style} data-ui-style={settings.ui_style ?? "twocode"} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <div className="tc-island" data-expanded={expanded} data-pill={showPill} role="button" tabIndex={0} aria-expanded={expanded} onClick={onIslandClick}>
         <div className="tc-island__bg" aria-hidden="true" />
@@ -76,6 +77,7 @@ export function TwoCodeIsland() {
         )}
       </div>
     </div>
+    </EyeTrackingProvider>
   );
 }
 function showPillState(pinned: boolean, hover: boolean) { return pinned || hover; }
