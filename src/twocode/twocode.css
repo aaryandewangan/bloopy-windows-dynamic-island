@@ -553,4 +553,10 @@
 .tc-privacy__cta { background:#fff; color:#18122b; }
 .tc-privacy__error { top:2px; }
 .tc-privacy__error { background:rgba(24,16,52,.92); box-shadow:inset 0 0 0 1px rgba(255,255,255,.18); }
+/* No containers: the test sits directly on the glass surface */
+.tc-panel[data-tab="privacy"] .tc-privacy, .tc-privacy { padding:0 0 14px; gap:0; }
+.tc-privacy__media { display:flex; flex:1 1 auto; min-height:0; width:100%; height:auto; border-radius:0; background:transparent; box-shadow:none; overflow:hidden; }
+.tc-privacy .tc-cam__placeholder { padding:12px 24px; }
+.tc-privacy__dock { margin-top:2px; }
+.tc-mic { flex:1 1 auto; height:auto; min-height:0; padding:8px 140px 10px; }
 
