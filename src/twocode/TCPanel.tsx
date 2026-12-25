@@ -8,6 +8,7 @@ import { bridge } from "../services/bridge";
 import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { TCMusic } from "./TCMusic";
+import { TCFocus } from "./TCFocus";
 import { TCSimple } from "./TCSimple";
 
 export type BloopState = ReturnType<typeof useBloop>;
@@ -15,9 +16,7 @@ export const TC_TABS = [
   { id: "home", icon: "home", label: "Home" },
   { id: "performance", icon: "performance", label: "Performance" },
   { id: "music", icon: "music", label: "Music" },
-  { id: "now", icon: "live", label: "Now" },
   { id: "focus", icon: "timer", label: "Timer" },
-  { id: "modes", icon: "moon", label: "Modes" },
   { id: "tray", icon: "tray", label: "Tray" },
   { id: "privacy", icon: "clipboard", label: "Privacy" },
   { id: "notes", icon: "note", label: "Notes" },
@@ -32,7 +31,7 @@ export function TCPanel({ b }: { b: BloopState }) {
   const now = useNow(1000);
   const close = () => b.toggle();
   return (
-    <div className="tc-panel" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+    <div className="tc-panel" data-tab={tab} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
       <nav className="tc-rail" aria-label="Bloop sections">
         {TC_TABS.map((t) => (
           <button key={t.id} type="button" className="tc-tab" data-active={tab === t.id} aria-label={t.label} title={t.label} onClick={() => setTab(t.id)}>
@@ -44,9 +43,10 @@ export function TCPanel({ b }: { b: BloopState }) {
       <div className="tc-deck" key={tab}>
         {tab === "home" && <TCHome b={b} now={now} go={setTab} />}
         {tab === "music" && <TCMusic b={b} />}
+        {tab === "focus" && <TCFocus b={b} />}
         {tab === "tray" && <TCTray b={b} go={setTab} />}
         {tab === "settings" && <TCSettings b={b} />}
-        {!["home", "music", "tray", "settings"].includes(tab) && <TCSimple tab={tab} b={b} />}
+        {!["home", "music", "focus", "tray", "settings"].includes(tab) && <TCSimple tab={tab} b={b} />}
       </div>
       <button type="button" className="tc-close" aria-label="Collapse Bloop" onClick={close}>
         <TCIcon name="down" size={18} />
@@ -73,7 +73,7 @@ function TCHome({ b, now, go }: { b: BloopState; now: Date; go: (t: TCTabId) => 
         <div className="tc-clock">{time}</div>
         <div className="tc-date">{date}</div>
         <div className="tc-sub">{line ? `“${line}”` : media.playing ? `Vibing to ${media.title}` : "A little calm at the top of your screen"}</div>
-        <button type="button" className="tc-wx" onClick={() => go("modes")} title="Weather · change location in Settings">
+        <button type="button" className="tc-wx" onClick={() => go("settings")} title="Weather · change location in Settings">
           {w ? <><TCIcon name="sparkle" size={15} /><b>{Math.round(w.temperatureC)}°</b><span>{w.place}</span></> : <span>Weather loading</span>}
         </button>
       </div>

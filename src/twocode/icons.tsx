@@ -32,6 +32,7 @@ move: <><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3
 close: <path d="M6 6l12 12M18 6 6 18" />,
 check: <path d="m4.5 12.5 5 5 10-11" />,
 plus: <path d="M12 5v14M5 12h14" />,
+minus: <path d="M5 12h14" />,
 trash: <><path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5" /></>,
 shield: <><path d="M12 3 4.5 6v6c0 4.5 3 7.7 7.5 9 4.5-1.3 7.5-4.5 7.5-9V6Z" /><path d="m9 12 2.2 2.2L15.2 10" /></>,
 gauge: <><path d="M4 17a8 8 0 1 1 16 0" /><path d="m12 14 4-5" /><circle cx="12" cy="14" r="1.3" fill="currentColor" /></>,

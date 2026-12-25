@@ -507,6 +507,7 @@ const mockState = {
   game: { ...DEFAULT_GAME } as GameInfo,
   devices: { ...DEFAULT_DEVICES } as DeviceInfo,
   eye: { ...DEFAULT_EYE },
+  focus: { ...DEFAULT_FOCUS } as FocusInfo,
   nonce: 0,
 };
 
@@ -566,11 +567,79 @@ const mockListeners = {
   game: new Set<(game: GameInfo) => void>(),
   devices: new Set<(devices: DeviceInfo) => void>(),
   eye: new Set<(eye: EyeVector) => void>(),
+  focus: new Set<(focus: FocusInfo) => void>(),
   settings: new Set<(settings: BloopSettings) => void>(),
 };
 
 let mockBaseTimer: ReturnType<typeof setTimeout> | undefined;
 let mockTicker: ReturnType<typeof setInterval> | undefined;
+let mockFocusTicker: ReturnType<typeof setInterval> | undefined;
+
+function emitMockFocus() {
+  mockListeners.focus.forEach((listener) => listener({ ...mockState.focus }));
+}
+
+function ensureMockFocusTicker() {
+  if (!IS_MOCK || mockFocusTicker !== undefined) return;
+  mockFocusTicker = setInterval(() => {
+    const f = mockState.focus;
+    if (!f.running || f.remaining_secs <= 0) return;
+    f.remaining_secs -= 1;
+    if (f.remaining_secs === 0) {
+      f.running = false;
+      f.finished = true;
+      if (f.kind === "focus") f.completed += 1;
+    }
+    emitMockFocus();
+  }, 1000);
+}
+
+function mockFocusStart(kind: FocusInfo["kind"], minutes: number): FocusInfo {
+  if (kind !== "focus" && kind !== "short" && kind !== "long") {
+    throw new Error(`unknown timer kind: ${kind}`);
+  }
+  const total = Math.max(1, Math.min(180, Math.round(minutes) || 1)) * 60;
+  mockState.focus = {
+    kind,
+    running: true,
+    total_secs: total,
+    remaining_secs: total,
+    completed: mockState.focus.completed,
+    finished: false,
+  };
+  ensureMockFocusTicker();
+  emitMockFocus();
+  return { ...mockState.focus };
+}
+
+function mockFocusPause(): FocusInfo {
+  const f = mockState.focus;
+  if (f.running) {
+    f.running = false;
+    f.remaining_secs = Math.max(1, f.remaining_secs);
+    emitMockFocus();
+  }
+  return { ...f };
+}
+
+function mockFocusResume(): FocusInfo {
+  const f = mockState.focus;
+  if (!f.running && !f.finished && f.remaining_secs > 0) {
+    f.running = true;
+    ensureMockFocusTicker();
+    emitMockFocus();
+  }
+  return { ...f };
+}
+
+function mockFocusReset(): FocusInfo {
+  const f = mockState.focus;
+  f.running = false;
+  f.finished = false;
+  f.remaining_secs = f.total_secs;
+  emitMockFocus();
+  return { ...f };
+}
 
 function ensureMockTicker() {
   if (!IS_MOCK || mockTicker !== undefined) return;
@@ -639,30 +708,30 @@ export const bridge = {
       eye: { ...mockState.eye },
       settings: { ...mockState.settings },
       expanded: false,
-      focus: { ...DEFAULT_FOCUS },
+      focus: { ...mockState.focus },
       bluetooth: [],
       network: { ...DEFAULT_NETWORK },
     };
   },
 
   async focusStatus(): Promise<FocusInfo> {
-    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    if (IS_MOCK) return { ...mockState.focus };
     return invoke<FocusInfo>("focus_status");
   },
   async focusStart(kind: FocusInfo["kind"], minutes: number): Promise<FocusInfo> {
-    if (IS_MOCK) return { ...DEFAULT_FOCUS, kind, running: true, total_secs: minutes * 60, remaining_secs: minutes * 60 };
+    if (IS_MOCK) return mockFocusStart(kind, minutes);
     return invoke<FocusInfo>("focus_start", { kind, minutes });
   },
   async focusPause(): Promise<FocusInfo> {
-    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    if (IS_MOCK) return mockFocusPause();
     return invoke<FocusInfo>("focus_pause");
   },
   async focusResume(): Promise<FocusInfo> {
-    if (IS_MOCK) return { ...DEFAULT_FOCUS, running: true };
+    if (IS_MOCK) return mockFocusResume();
     return invoke<FocusInfo>("focus_resume");
   },
   async focusReset(): Promise<FocusInfo> {
-    if (IS_MOCK) return { ...DEFAULT_FOCUS };
+    if (IS_MOCK) return mockFocusReset();
     return invoke<FocusInfo>("focus_reset");
   },
   async audioOutputs(): Promise<OutputDevice[]> {
@@ -888,7 +957,7 @@ export const bridge = {
   },
 
   onFocus(listener: (focus: FocusInfo) => void): Promise<() => void> {
-    return subscribe<FocusInfo>(EVENT_FOCUS, new Set(), listener);
+    return subscribe<FocusInfo>(EVENT_FOCUS, mockListeners.focus, listener);
   },
 
   onBluetooth(listener: (devices: BluetoothBattery[]) => void): Promise<() => void> {

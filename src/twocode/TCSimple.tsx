@@ -2,95 +2,15 @@ import { useState } from "react";
 import type { BloopState, TCTabId } from "./TCPanel";
 import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
-import { bridge } from "../services/bridge";
 import { Performance } from "./TCPerf";
 
 type Props = { tab: TCTabId; b: BloopState };
 export function TCSimple({ tab, b }: Props) {
   if (tab === "performance") return <Performance b={b} />;
-  if (tab === "now") return <Now b={b} />;
-  if (tab === "focus") return <Focus b={b} />;
-  if (tab === "modes") return <Modes b={b} />;
   if (tab === "privacy") return <Privacy b={b} />;
   if (tab === "notes") return <Notes b={b} />;
   if (tab === "calendar") return <Calendar b={b} />;
   return <About />;
-}
-function Row({ icon, label, value }: { icon: string; label: string; value: string }) {
-  return <div className="tc-row tc-row--static"><TCIcon name={icon} size={19} /><span className="tc-row__text"><b>{label}</b><small>{value}</small></span></div>;
-}
-function Now({ b }: { b: BloopState }) {
-  const { media, devices, network, bluetooth, battery, weather, game } = b;
-  const w = weather.data;
-  return (
-    <div className="tc-page">
-      <div className="tc-page__head"><Orb size={64} mood={media.playing ? "happy" : "idle"} /><div><h1>Right now</h1><p>What Bloop sees locally</p></div></div>
-      <div className="tc-rows tc-rows--2">
-        <Row icon="music" label="Media" value={media.has_session && media.title ? `${media.title} · ${media.playing ? "playing" : "paused"}` : "Nothing playing"} />
-        <Row icon="camera" label="Privacy" value={`Mic ${devices.microphone ? "in use" : "free"} · Camera ${devices.camera ? "in use" : "free"}`} />
-        <Row icon="bolt" label="Battery" value={battery.percent != null ? `${battery.percent}%${battery.charging ? " · charging" : ""}` : battery.ac_online ? "On AC power" : "No battery"} />
-        <Row icon="live" label="Network" value={network.available ? `${network.ssid || "Connected"}${network.signal != null ? ` · ${network.signal}%` : ""}` : "Offline"} />
-        <Row icon="sparkle" label="Bluetooth" value={bluetooth.length ? bluetooth.map((d) => `${d.name} ${d.percent}%`).join(" · ") : "No battery devices"} />
-        <Row icon="gauge" label="Weather" value={w ? `${Math.round(w.temperatureC)}° ${w.place}` : "Loading…"} />
-      </div>
-      {game.active && <p className="tc-note">In game: {game.name}</p>}
-    </div>
-  );
-}
-function Focus({ b }: { b: BloopState }) {
-  const f = b.focus;
-  const s = b.settings;
-  const [busy, setBusy] = useState(false);
-  const run = (p: Promise<unknown>) => { setBusy(true); void p.catch(() => undefined).finally(() => setBusy(false)); };
-  const mins = (k: typeof f.kind) => (k === "focus" ? s.focus_minutes : k === "short" ? s.short_break_minutes : s.long_break_minutes);
-  const start = (k: typeof f.kind) => run(bridge.focusStart(k, mins(k)));
-  const p2 = (n: number) => String(n).padStart(2, "0");
-  const clock = `${p2(Math.floor(f.remaining_secs / 60))}:${p2(f.remaining_secs % 60)}`;
-  return (
-    <div className="tc-page tc-focus">
-      <div className="tc-focus__top"><Orb size={58} mood={f.running ? "happy" : "sleepy"} /><span>{f.running ? "In focus" : "Focus timer"}</span></div>
-      <div className="tc-focus__clock">{clock}</div>
-      <div className="tc-seg">
-        {(["focus", "short", "long"] as const).map((k) => (
-          <button key={k} type="button" data-on={f.kind === k} disabled={busy} onClick={() => start(k)}>{k === "focus" ? "Focus" : k === "short" ? "Short break" : "Long break"}</button>
-        ))}
-      </div>
-      <div className="tc-focus__actions">
-        {f.running ? (
-          <button type="button" className="tc-btn tc-btn--primary" disabled={busy} onClick={() => run(bridge.focusPause())}><TCIcon name="pause" size={17} /> Pause</button>
-        ) : (
-          <button type="button" className="tc-btn tc-btn--primary" disabled={busy} onClick={() => f.remaining_secs !== f.total_secs ? run(bridge.focusResume()) : start(f.kind)}><TCIcon name="play" size={17} /> {f.remaining_secs !== f.total_secs ? "Resume" : "Start"}</button>
-        )}
-        <button type="button" className="tc-btn" disabled={busy} onClick={() => run(bridge.focusReset())}><TCIcon name="refresh" size={16} /> Reset</button>
-      </div>
-      <p className="tc-note">{f.completed} session{f.completed === 1 ? "" : "s"} finished today · chime stays local.</p>
-    </div>
-  );
-}
-function Modes({ b }: { b: BloopState }) {
-  const s = b.settings;
-  const set = (p: Partial<typeof s>) => b.updateSettings(p);
-  const items = [
-    { label: "Stay visible", hint: "Keep the pill on screen", on: s.compact_pinned, f: () => set({ compact_pinned: !s.compact_pinned }) },
-    { label: "Lock pill", hint: "Click-through overlay", on: s.compact_locked, f: () => set({ compact_locked: !s.compact_locked }) },
-    { label: "Clock in pill", hint: "Show the time when compact", on: s.compact_show_clock, f: () => set({ compact_show_clock: !s.compact_show_clock }) },
-    { label: "Weather in pill", hint: "Show temperature when compact", on: s.compact_show_weather, f: () => set({ compact_show_weather: !s.compact_show_weather }) },
-    { label: "Focus chime", hint: "A soft local sound when a phase ends", on: s.focus_sound, f: () => set({ focus_sound: !s.focus_sound }) },
-    { label: "Idle animations", hint: "Let Bloop fidget when idle", on: s.spontaneous_enabled, f: () => set({ spontaneous_enabled: !s.spontaneous_enabled }) },
-  ];
-  return (
-    <div className="tc-page">
-      <div className="tc-page__head"><Orb size={64} mood="sleepy" /><div><h1>Modes</h1><p>Quiet switches for every day</p></div></div>
-      <div className="tc-rows tc-rows--2">
-        {items.map((it) => (
-          <button key={it.label} type="button" className="tc-row" onClick={it.f}>
-            <span className="tc-row__text"><b>{it.label}</b><small>{it.hint}</small></span>
-            <span className="tc-switch" data-on={it.on}><i /></span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }
 function Privacy({ b }: { b: BloopState }) {
   const mic = b.devices.microphone;
