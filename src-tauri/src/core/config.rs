@@ -14,16 +14,16 @@ use tauri::Manager;
 pub const ISLAND_LABEL: &str = "island";
 
 /// Default (hovered/expanded-content) compact pill width.
-pub const COMPACT_PILL_WIDTH: f64 = 244.0;
+pub const COMPACT_PILL_WIDTH: f64 = 330.0;
 /// The "mini" compact pill is just Bloop: 36px character with 8px side padding.
 /// Its height matches the character exactly so it can sit flush with the top
 /// edge of the screen.
-pub const COMPACT_MINI_WIDTH: f64 = 52.0;
-pub const COMPACT_MINI_HEIGHT: f64 = 36.0;
+pub const COMPACT_MINI_WIDTH: f64 = 144.0;
+pub const COMPACT_MINI_HEIGHT: f64 = 56.0;
 /// The compact pill stretches with its content; these are its logical bounds.
 pub const COMPACT_MIN_PILL_WIDTH: f64 = COMPACT_MINI_WIDTH;
 pub const COMPACT_MAX_PILL_WIDTH: f64 = 620.0;
-pub const COMPACT_PILL_HEIGHT: f64 = 56.0;
+pub const COMPACT_PILL_HEIGHT: f64 = 66.0;
 
 /// Clamps a requested compact pill width (NaN falls back to the minimum).
 pub fn clamp_compact_pill_width(width: f64) -> f64 {
@@ -604,8 +604,8 @@ mod tests {
 
     #[test]
     fn compact_window_wraps_pill_with_padding() {
-        assert_eq!(IslandMode::Compact.pill_size(), (244.0, 56.0));
-        assert_eq!(IslandMode::Compact.window_size(), (264.0, 66.0));
+        assert_eq!(IslandMode::Compact.pill_size(), (330.0, 66.0));
+        assert_eq!(IslandMode::Compact.window_size(), (350.0, 76.0));
     }
 
     #[test]
@@ -721,8 +721,8 @@ mod tests {
 
     #[test]
     fn compact_sizes_clamp_and_wrap_with_padding() {
-        assert_eq!(CompactSize::MINI.window_size(), (72.0, 46.0));
-        assert_eq!(CompactSize::DEFAULT.window_size(), (264.0, 66.0));
+        assert_eq!(CompactSize::MINI.window_size(), (164.0, 66.0));
+        assert_eq!(CompactSize::DEFAULT.window_size(), (350.0, 76.0));
         assert_eq!(
             CompactSize { width: 5.0, height: 10.0 }.clamped(),
             CompactSize { width: COMPACT_MINI_WIDTH, height: COMPACT_MINI_HEIGHT }

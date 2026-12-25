@@ -1,121 +1,23 @@
-/*
- * Global reset for the transparent island window.
- * The whole document stays transparent so the pill appears to float.
- * Island metrics mirror src-tauri/src/core/config.rs.
- */
-
-:root {
-  --island-padding: 10px;
-  --island-radius-compact: 28px;
-  --island-radius-expanded: 34px;
-  --accent: #5cdb9e;
-
-  --ink: #ffffff;
-  --ink-dim: rgba(255, 255, 255, 0.68);
-  --ink-faint: rgba(255, 255, 255, 0.5);
-  --ink-ghost: rgba(255, 255, 255, 0.3);
-
-  --surface: rgba(255, 255, 255, 0.08);
-  --surface-raised: rgba(255, 255, 255, 0.11);
-  --surface-hover: rgba(255, 255, 255, 0.13);
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.14);
-
-  --green: #5cdb9e;
-  --green-bright: #82e8ba;
-  --green-soft: rgba(92, 219, 158, 0.16);
-  --red: #ff6b6b;
-  --amber: #ff9e3d;
-  --sky: #7cc4ff;
-  --lilac: #c9b8ff;
-
-  --bg: #000000;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-
-  color-scheme: dark;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-html,
-body,
-#root {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  overflow: hidden;
-}
-
-body {
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--ink);
-  -webkit-user-select: none;
-  user-select: none;
-  cursor: default;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-button {
-  font: inherit;
-  color: inherit;
-}
-
-input {
-  font: inherit;
-  color: inherit;
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
-}
-
-/*
- * Browser-preview backdrop. Only active when the UI runs in a normal browser
- * tab (`html.is-mock` is set by the hook when Tauri's runtime is absent); the
- * real desktop window never matches these rules.
- */
+:root { color-scheme: dark; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+html, body, #root { width: 100%; height: 100%; margin: 0; padding: 0; background: transparent; overflow: hidden; }
+body { font-size: 13px; line-height: 1.35; color: #fff; user-select: none; cursor: default; }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; }
+input { font: inherit; color: inherit; user-select: text; }
+h1, h2, h3, p { margin: 0; }
+a { color: inherit; }
+/* Browser-preview desktop; the real app window is transparent. */
 html.is-mock body {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 28px 16px;
+  display: flex; align-items: flex-start; justify-content: center; padding: 34px 16px;
   background:
-    radial-gradient(900px 520px at 18% 0%, #2a3854 0%, transparent 62%),
-    radial-gradient(820px 620px at 92% 100%, #46335f 0%, transparent 58%),
-    #12141a;
+    radial-gradient(900px 600px at 14% 6%, #4b3f8f 0%, transparent 60%),
+    radial-gradient(760px 620px at 88% 92%, #b45c91 0%, transparent 62%),
+    linear-gradient(155deg, #262254 0%, #1a1840 55%, #2f1f48 100%);
 }
-
-html.is-mock #root {
-  width: auto;
-  height: auto;
-}
+html.is-mock #root { width: auto; height: auto; }
+html.is-mock .tc-stage { width: 350px; height: 76px; transition: width .34s cubic-bezier(.2,.9,.25,1), height .34s cubic-bezier(.2,.9,.25,1); }
+html.is-mock .tc-stage:has(.tc-island:not([data-expanded="true"])[data-pill="false"]) { width: 164px; height: 66px; }
+html.is-mock .tc-stage:has(.tc-island[data-expanded="true"]) { width: 1000px; height: 510px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.26); border-radius: 999px; }
+::-webkit-scrollbar-track { background: transparent; }
