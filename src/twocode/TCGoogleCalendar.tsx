@@ -75,10 +75,11 @@ export function TCGoogleCalendar({ b }: { b: BloopState }) {
   const dayNotes = s.calendar_notes.filter((n) => n.date === selKey);
   const dayEvents = eventsOnDay(events, year, month, sel);
   const eventDays = new Set(events.map((e) => keyOf(new Date(e.startMs))));
-  const go = (delta: number) => setYm((p) => {
-    const t = new Date(p.y, p.m + delta, 1);
-    return { m: t.getMonth(), y: t.getFullYear() };
-  });
+  const go = (delta: number) => {
+    const t = new Date(year, month + delta, 1);
+    setYm({ m: t.getMonth(), y: t.getFullYear() });
+    setSel((d) => Math.min(d, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
+  };
   const connect = () => {
     const next = urlInput.trim();
     if (!/^(https?:\/\/|webcal:\/\/)/i.test(next)) {
@@ -153,6 +154,7 @@ export function TCGoogleCalendar({ b }: { b: BloopState }) {
                 <button type="button" className="tc-btn tc-btn--primary" onClick={connect}>Connect</button>
               </div>
               <p className="tc-gcal__hint">Google Calendar → Settings → Integrations → Secret address in iCal format.</p>
+              {status === "error" && <p className="tc-gcal__msg" data-error="true">{error}</p>}
             </>
           ) : status === "loading" ? (
             <p className="tc-gcal__msg">Syncing Google Calendar…</p>

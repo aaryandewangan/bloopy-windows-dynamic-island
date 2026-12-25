@@ -4,6 +4,7 @@ import { useNow } from "../hooks/useNow";
 import { usePlaybackPosition, useLyrics } from "../hooks/useLyrics";
 import { activeLineIndex } from "../services/lyrics";
 import { useMediaArt } from "../services/mediaArt";
+import { displayTemp } from "../services/weather";
 import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { TCMusic } from "./TCMusic";
@@ -54,7 +55,7 @@ export function TCPanel({ b }: { b: BloopState }) {
   );
 }
 function TCHome({ b, now, go }: { b: BloopState; now: Date; go: (t: TCTabId) => void }) {
-  const { media, weather, game, devices, command } = b;
+  const { media, weather, game, devices, command, settings } = b;
   const art = useMediaArt(media);
   const pos = usePlaybackPosition(media);
   const lyrics = useLyrics(media);
@@ -65,15 +66,15 @@ function TCHome({ b, now, go }: { b: BloopState; now: Date; go: (t: TCTabId) => 
   const date = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   const w = weather.data;
   const progress = media.duration_ms > 0 ? Math.min(100, (pos / media.duration_ms) * 100) : 0;
-  const status = game.active ? `In game Â· ${game.name}` : devices.microphone || devices.camera ? "Looking out for you" : media.playing ? "Listening along" : "All quiet for now";
+  const status = game.active ? `In game · ${game.name}` : devices.microphone || devices.camera ? "Looking out for you" : media.playing ? "Listening along" : "All quiet for now";
   return (
     <div className="tc-home">
       <div className="tc-home__left">
         <div className="tc-clock">{time}</div>
         <div className="tc-date">{date}</div>
-        <div className="tc-sub">{line ? `â€œ${line}â€` : media.playing ? `Vibing to ${media.title}` : "A little calm at the top of your screen"}</div>
-        <button type="button" className="tc-wx" onClick={() => go("settings")} title="Weather Â· change location in Settings">
-          {w ? <><TCIcon name="sparkle" size={15} /><b>{Math.round(w.temperatureC)}Â°</b><span>{w.place}</span></> : <span>Weather loading</span>}
+        <div className="tc-sub">{line ? `“${line}”` : media.playing ? `Vibing to ${media.title}` : "A little calm at the top of your screen"}</div>
+        <button type="button" className="tc-wx" onClick={() => go("settings")} title={weather.error ?? "Weather · change location in Settings"}>
+          {w ? <><TCIcon name="sparkle" size={15} /><b>{displayTemp(w.temperatureC, settings.weather_unit)}</b><span>{w.place}</span></> : weather.status === "error" ? <span>Weather unavailable</span> : <span>Weather loading</span>}
         </button>
       </div>
       <div className="tc-home__center">
@@ -99,6 +100,11 @@ function TCHome({ b, now, go }: { b: BloopState; now: Date; go: (t: TCTabId) => 
 function TCSettings({ b }: { b: BloopState }) {
   const s = b.settings;
   const set = (p: Partial<typeof s>) => b.updateSettings(p);
+  const [loc, setLoc] = useState(s.weather_location ?? "");
+  const saveLoc = () => {
+    const next = loc.trim();
+    if (next !== (s.weather_location ?? "")) set({ weather_location: next });
+  };
   const Toggle = ({ label, hint, on, onClick }: { label: string; hint: string; on: boolean; onClick: () => void }) => (
     <button type="button" className="tc-row" onClick={onClick}>
       <span className="tc-row__text"><b>{label}</b><small>{hint}</small></span>
@@ -131,15 +137,29 @@ function TCSettings({ b }: { b: BloopState }) {
       <div className="tc-rows">
         <Toggle label="Launch on startup" hint="Start Bloop when Windows signs in" on={s.launch_on_startup} onClick={() => set({ launch_on_startup: !s.launch_on_startup })} />
         <Toggle label="Stay visible" hint="Keep the compact pill on screen" on={s.compact_pinned} onClick={() => set({ compact_pinned: !s.compact_pinned })} />
-        <Toggle label="Lock compact pill" hint="Click through to the desktop" on={s.compact_locked} onClick={() => set({ compact_locked: !s.compact_locked })} />
+        <Toggle label="Lock compact pill" hint="Clicks pass through · unlock from the tray icon" on={s.compact_locked} onClick={() => set({ compact_locked: !s.compact_locked })} />
         <Toggle label="Eye tracking" hint="Let Bloop follow your pointer" on={s.eye_tracking} onClick={() => set({ eye_tracking: !s.eye_tracking })} />
       </div>
       <h2>Weather</h2>
-      <div className="tc-seg">
-        <button type="button" data-on={s.weather_unit === "celsius"} onClick={() => set({ weather_unit: "celsius" })}>Â°C</button>
-        <button type="button" data-on={s.weather_unit === "fahrenheit"} onClick={() => set({ weather_unit: "fahrenheit" })}>Â°F</button>
+      <div className="tc-wxopts">
+        <div className="tc-seg">
+          <button type="button" data-on={s.weather_unit === "celsius"} onClick={() => set({ weather_unit: "celsius" })}>°C</button>
+          <button type="button" data-on={s.weather_unit === "fahrenheit"} onClick={() => set({ weather_unit: "fahrenheit" })}>°F</button>
+        </div>
+        <div className="tc-loc">
+          <input
+            className="tc-input"
+            aria-label="Weather location"
+            value={loc}
+            placeholder="City (empty detects automatically)"
+            onChange={(e) => setLoc(e.target.value)}
+            onBlur={saveLoc}
+            onKeyDown={(e) => { if (e.key === "Enter") saveLoc(); }}
+          />
+        </div>
       </div>
-      <p className="tc-note">Bloop runs locally. Weather, lyrics and artwork are the only network lookups; nothing is sent without a feature asking for it.</p>
+      {b.weather.status === "error" && <p className="tc-note tc-wxerr" role="status">{b.weather.error ?? "Weather is unavailable right now."}</p>}
+      <p className="tc-note">Bloop runs locally. Weather, lyrics, artwork and connected calendar sync are the only network lookups; nothing is sent without a feature asking for it.</p>
     </div>
   );
 }

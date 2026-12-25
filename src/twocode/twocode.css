@@ -242,6 +242,10 @@
 .tc-card b { font-size:14.5px; font-weight:700; }
 .tc-card small { font-size:11.5px; color:rgba(255,255,255,.58); }
 .tc-settings .tc-rows { max-width:640px; }
+.tc-wxopts { display:flex; align-items:center; gap:10px; flex-wrap:wrap; max-width:640px; }
+.tc-loc { flex:1 1 240px; display:flex; min-width:200px; }
+.tc-loc .tc-input { height:36px; padding:0 14px; font-size:13px; }
+.tc-wxerr { color:#ffd0dc; }
 .tc-rail { position:relative; z-index:4; padding-right:58px; }
 .tc-close { top: 21px; right: 22px; }
 /* Music fills the whole island, with the tab rail floating over it. */
