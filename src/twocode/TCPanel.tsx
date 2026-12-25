@@ -20,7 +20,7 @@ export const TC_TABS = [
   { id: "music", icon: "music", label: "Music" },
   { id: "focus", icon: "timer", label: "Timer" },
   { id: "store", icon: "tray", label: "Store" },
-  { id: "privacy", icon: "clipboard", label: "Privacy" },
+  { id: "privacy", icon: "test", label: "Test" },
   { id: "calendar", icon: "calendar", label: "Calendar" },
   { id: "notifications", icon: "bell", label: "Notifications" },
   { id: "settings", icon: "more", label: "Settings" },
@@ -46,7 +46,7 @@ export function TCPanel({ b }: { b: BloopState }) {
         {tab === "music" && <TCMusic b={b} />}
         {tab === "focus" && <TCFocus b={b} />}
         {tab === "store" && <TCStore />}
-        {tab === "privacy" && <TCPrivacy b={b} />}
+        {tab === "privacy" && <TCPrivacy />}
         {tab === "settings" && <TCSettings b={b} />}
         {!["home", "music", "focus", "store", "privacy", "settings"].includes(tab) && <TCSimple tab={tab} b={b} />}
       </div>

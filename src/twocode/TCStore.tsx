@@ -75,8 +75,8 @@ export function TCStore() {
       ) : (
         <>
           <div className="tc-store__grid">
-            {files.map((f) => (
-              <div key={f.id} className="tc-file" draggable={IS_MOCK} onDragStart={(e) => browserDragStart(e, f)} onPointerDown={(e) => nativeDragStart(e, f)} title="Drag out to copy anywhere">
+            {files.map((f, i) => (
+              <div key={f.id} className="tc-file" style={{ animationDelay: `${i * 45}ms` }} draggable={IS_MOCK} onDragStart={(e) => browserDragStart(e, f)} onPointerDown={(e) => nativeDragStart(e, f)} title="Drag out to copy anywhere">
                 <span className="tc-file__ext">{f.kind ? f.kind.slice(0, 4).toUpperCase() : "FILE"}</span>
                 <span className="tc-file__meta"><b>{f.name}</b><small>{fmtSize(f.size)} · drag out to copy</small></span>
                 <button type="button" className="tc-file__remove" aria-label={`Remove ${f.name}`} title="Remove" disabled={busy} onPointerDown={(e) => e.stopPropagation()} onClick={() => void remove(f)}><TCIcon name="close" size={14} /></button>

@@ -1,7 +1,5 @@
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { useCameraPreview, useMicTester, type CaptureStatus } from "../hooks/useMediaCapture";
-import type { DeviceInfo } from "../services/bridge";
-import type { BloopState } from "./TCPanel";
 import { TCIcon } from "./icons";
 
 type Mode = "camera" | "mic";
@@ -10,18 +8,6 @@ const WAVE_H = 120;
 const WAVE_POINTS = 54;
 const METER_SEGMENTS = 30;
 
-function friendly(name: string) {
-  const lower = name.trim().toLowerCase();
-  if (lower === "msedgewebview2") return "Bloop";
-  if (lower === "msedge") return "Microsoft Edge";
-  return name.trim() || "App";
-}
-function appsFor(mode: Mode, d: DeviceInfo, live: boolean) {
-  const raw = mode === "camera" ? d.camera_apps : d.microphone_apps;
-  const apps = Array.from(new Set(raw.map(friendly)));
-  if (live && !apps.some((a) => a.toLowerCase().startsWith("bloop"))) apps.unshift("Bloop test");
-  return apps;
-}
 function waveform(history: number[]) {
   const values = [...Array.from({ length: Math.max(0, WAVE_POINTS - history.length) }, () => 0), ...history.slice(-WAVE_POINTS)];
   const mid = WAVE_H / 2; const amp = WAVE_H / 2 - 6;
@@ -77,7 +63,7 @@ function MicView({ status, level, db, history }: { status: CaptureStatus; level:
     </div>
   );
 }
-export function TCPrivacy({ b }: { b: BloopState }) {
+export function TCPrivacy() {
   const [mode, setMode] = useState<Mode>("camera");
   const cam = useCameraPreview();
   const mic = useMicTester();
@@ -90,9 +76,6 @@ export function TCPrivacy({ b }: { b: BloopState }) {
   const { status, error } = active;
   const live = status === "live";
   const requesting = status === "requesting";
-  const inUse = (camera ? b.devices.camera : b.devices.microphone) || live;
-  const apps = appsFor(mode, b.devices, live);
-  const label = camera ? "Camera" : "Mic";
   const cta = requesting ? "Cancel" : live ? `Stop ${camera ? "camera" : "mic test"}` : `Start ${camera ? "camera" : "mic test"}`;
   const toggle = () => { if (live || requesting) active.stop(); else active.start(); };
   return (
@@ -102,18 +85,13 @@ export function TCPrivacy({ b }: { b: BloopState }) {
       </div>
       {error && status === "error" && <div className="tc-privacy__error" role="alert"><TCIcon name="alert" size={15} /><span>{error}</span></div>}
       <div className="tc-privacy__dock">
-        <div className="tc-privacy__switch" role="group" aria-label="Privacy test">
+        <div className="tc-privacy__switch" role="group" aria-label="Camera and microphone tests">
           <button type="button" data-on={camera} aria-pressed={camera} onClick={() => setMode("camera")}><TCIcon name="camera" size={16} /> Camera</button>
           <button type="button" data-on={!camera} aria-pressed={!camera} onClick={() => setMode("mic")}><TCIcon name="mic" size={16} /> Mic</button>
         </div>
         <button type="button" className="tc-btn tc-privacy__cta" data-live={live || requesting} onClick={toggle}>
           <TCIcon name={live || requesting ? "stop" : camera ? "camera" : "mic"} size={17} />{cta}
         </button>
-      </div>
-      <div className="tc-privacy__foot">
-        <span className="tc-privacy__status" data-live={live}><i />{live ? `Live · ${label}` : requesting ? `Opening ${label.toLowerCase()}…` : status === "error" ? "Unavailable" : `${label} off`}{inUse && !live ? " · in use by another app" : ""}</span>
-        <span className="tc-privacy__apps">{apps.length ? `In use: ${apps.join(", ")}` : `No app is using the ${camera ? "camera" : "microphone"}`}</span>
-        <span className="tc-privacy__safe"><TCIcon name="lock" size={12} /> Local only · never recorded · released on stop or tab change</span>
       </div>
     </div>
   );
