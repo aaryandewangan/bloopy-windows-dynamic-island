@@ -129,6 +129,7 @@ export function useBloop() {
 
   const expandedRef = useRef(false);
   const lastHoverRef = useRef(0);
+  const focusDeadlineRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   const settingsSeq = useRef(0);
   const gameRef = useRef(game);
@@ -220,6 +221,7 @@ export function useBloop() {
           }),
           bridge.onFocus((next) => {
             live.focus = true;
+            focusDeadlineRef.current = next.running ? Date.now() + next.remaining_secs * 1000 : null;
             if (!disposed) setFocus(next);
           }),
           bridge.onBluetooth((next) => {
@@ -296,7 +298,12 @@ export function useBloop() {
         if (!live.game) setGame(snapshot.game);
         if (!live.devices) setDevices(snapshot.devices);
         if (!live.eye) setEye(snapshot.eye);
-        if (!live.focus) setFocus(snapshot.focus);
+        if (!live.focus) {
+          setFocus(snapshot.focus);
+          focusDeadlineRef.current = snapshot.focus.running
+            ? Date.now() + snapshot.focus.remaining_secs * 1000
+            : null;
+        }
         if (!live.bluetooth) setBluetooth(snapshot.bluetooth);
         if (!live.network) setNetwork(snapshot.network);
         settingsRef.current = snapshot.settings;
@@ -461,8 +468,51 @@ export function useBloop() {
     };
   }, [applyExpanded]);
 
+  // Local countdown fallback: the timer keeps ticking from the deadline even
+  // if a backend focus event is delayed or missed.
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      const deadline = focusDeadlineRef.current;
+      if (deadline == null) return;
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setFocus((prev) => {
+        if (!prev.running) return prev;
+        if (left === prev.remaining_secs) return prev;
+        if (left === 0) {
+          focusDeadlineRef.current = null;
+          return {
+            ...prev,
+            remaining_secs: 0,
+            running: false,
+            finished: true,
+            completed: prev.completed + (prev.kind === "focus" ? 1 : 0),
+          };
+        }
+        return { ...prev, remaining_secs: left };
+      });
+    }, 200);
+    return () => window.clearInterval(tick);
+  }, []);
+
+  const applyFocus = useCallback((next: FocusInfo) => {
+    focusDeadlineRef.current = next.running ? Date.now() + next.remaining_secs * 1000 : null;
+    setFocus(next);
+    return next;
+  }, []);
+  const focusStart = useCallback(
+    (kind: FocusInfo["kind"], minutes: number) => bridge.focusStart(kind, minutes).then(applyFocus),
+    [applyFocus],
+  );
+  const focusPause = useCallback(() => bridge.focusPause().then(applyFocus), [applyFocus]);
+  const focusResume = useCallback(() => bridge.focusResume().then(applyFocus), [applyFocus]);
+  const focusReset = useCallback(() => bridge.focusReset().then(applyFocus), [applyFocus]);
+
   return {
     command,
+    focusStart,
+    focusPause,
+    focusResume,
+    focusReset,
     media,
     notification,
     notifications,

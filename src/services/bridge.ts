@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 /**
  * Typed bridge between the React UI and the Rust backend.
@@ -410,6 +411,16 @@ export const DEFAULT_FOCUS: FocusInfo = {
   finished: false,
 };
 
+/** One file kept in the local Store. */
+export interface StoredFile {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  kind: string;
+  stored_at_ms: number;
+}
+
 /** Mirrors `integrations::bluetooth::BluetoothBattery`. */
 export interface BluetoothBattery {
   name: string;
@@ -574,6 +585,12 @@ const mockListeners = {
 let mockBaseTimer: ReturnType<typeof setTimeout> | undefined;
 let mockTicker: ReturnType<typeof setInterval> | undefined;
 let mockFocusTicker: ReturnType<typeof setInterval> | undefined;
+const mockStoredFiles: StoredFile[] = [];
+const mockStoreUrls = new Map<string, string>();
+
+function sortedMockStore() {
+  return [...mockStoredFiles].sort((a, b) => b.stored_at_ms - a.stored_at_ms || b.id.localeCompare(a.id));
+}
 
 function emitMockFocus() {
   mockListeners.focus.forEach((listener) => listener({ ...mockState.focus }));
@@ -733,6 +750,56 @@ export const bridge = {
   async focusReset(): Promise<FocusInfo> {
     if (IS_MOCK) return mockFocusReset();
     return invoke<FocusInfo>("focus_reset");
+  },
+  async storeList(): Promise<StoredFile[]> {
+    if (IS_MOCK) return sortedMockStore();
+    return invoke<StoredFile[]>("store_list");
+  },
+  async storeAddFiles(paths: string[]): Promise<StoredFile[]> {
+    if (IS_MOCK) return [];
+    return invoke<StoredFile[]>("store_add_files", { paths });
+  },
+  /** Browser-preview only: keeps dropped File objects in memory. */
+  async storeAddBrowserFiles(files: File[]): Promise<StoredFile[]> {
+    if (!IS_MOCK) return [];
+    const now = Date.now();
+    const added: StoredFile[] = [];
+    files.forEach((file, index) => {
+      const id = `mock-${now}-${index}-${file.name}`;
+      const url = URL.createObjectURL(file);
+      mockStoreUrls.set(id, url);
+      const dot = file.name.lastIndexOf(".");
+      const entry: StoredFile = {
+        id,
+        name: file.name || "file",
+        path: url,
+        size: file.size,
+        kind: dot > 0 ? file.name.slice(dot + 1).toLowerCase() : "",
+        stored_at_ms: now + index,
+      };
+      mockStoredFiles.push(entry);
+      added.push(entry);
+    });
+    return added;
+  },
+  async storeRemove(id: string): Promise<StoredFile[]> {
+    if (IS_MOCK) {
+      const url = mockStoreUrls.get(id);
+      if (url) URL.revokeObjectURL(url);
+      mockStoreUrls.delete(id);
+      const index = mockStoredFiles.findIndex((entry) => entry.id === id);
+      if (index >= 0) mockStoredFiles.splice(index, 1);
+      return sortedMockStore();
+    }
+    return invoke<StoredFile[]>("store_remove", { id });
+  },
+  async storeDragOut(id: string): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("store_drag_out", { id });
+  },
+  /** Browser-preview object URL used for HTML5 drag-out. */
+  storeMockUrl(id: string): string | null {
+    return IS_MOCK ? mockStoreUrls.get(id) ?? null : null;
   },
   async audioOutputs(): Promise<OutputDevice[]> {
     if (IS_MOCK) return [{ id: "mock", name: "Speakers (Mock Audio)", is_default: true }];
@@ -958,6 +1025,25 @@ export const bridge = {
 
   onFocus(listener: (focus: FocusInfo) => void): Promise<() => void> {
     return subscribe<FocusInfo>(EVENT_FOCUS, mockListeners.focus, listener);
+  },
+
+  /** Native Tauri drag-and-drop (real app only). */
+  async onNativeFileDrop(handlers: {
+    onEnter?: () => void;
+    onLeave?: () => void;
+    onDrop: (paths: string[]) => void;
+  }): Promise<() => void> {
+    if (IS_MOCK) return () => {};
+    const win = getCurrentWebviewWindow();
+    return await win.onDragDropEvent((event) => {
+      const p = event.payload;
+      if (p.type === "enter") handlers.onEnter?.();
+      else if (p.type === "leave") handlers.onLeave?.();
+      else if (p.type === "drop") {
+        handlers.onLeave?.();
+        handlers.onDrop(p.paths);
+      }
+    });
   },
 
   onBluetooth(listener: (devices: BluetoothBattery[]) => void): Promise<() => void> {

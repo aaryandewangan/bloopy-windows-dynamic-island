@@ -135,3 +135,111 @@ export function useMediaArt(media: MediaInfo): MediaArt {
 
   return state.key === key ? state.art : EMPTY;
 }
+
+export interface ArtPalette {
+  a: string;
+  b: string;
+  c: string;
+  glow: string;
+}
+type Rgb = [number, number, number];
+const DARK: Rgb = [22, 15, 46];
+const hex = (c: Rgb) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const boost = (c: Rgb, target: number): Rgb => {
+  const mx = Math.max(c[0], c[1], c[2], 1);
+  const k = Math.min(3.4, target / mx);
+  return [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)];
+};
+function fromRgb(primary: Rgb, secondary: Rgb): ArtPalette {
+  const p = boost(primary, 168);
+  const s = boost(secondary, 138);
+  const glow = mix(s, [255, 255, 255], 0.3);
+  return {
+    a: hex(mix(p, DARK, 0.34)),
+    b: hex(mix(s, DARK, 0.24)),
+    c: hex(mix(p, DARK, 0.74)),
+    glow: `rgba(${glow.map((v) => Math.round(v)).join(",")},.58)`,
+  };
+}
+async function extractPalette(url: string): Promise<ArtPalette | null> {
+  try {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.decoding = "async";
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("art"));
+      img.src = url;
+    });
+    const size = 28;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    const s = Math.min(img.naturalWidth, img.naturalHeight);
+    ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    const buckets = new Map<number, { n: number; r: number; g: number; b: number; score: number }>();
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      if (data[i + 3] < 128 || max < 24 || min > 242) continue;
+      const sat = (max - min) / 255;
+      const key = ((r >> 5) << 10) | ((g >> 5) << 5) | (b >> 5);
+      const cur = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0, score: 0 };
+      cur.n++; cur.r += r; cur.g += g; cur.b += b; cur.score += 0.35 + sat * 1.6;
+      buckets.set(key, cur);
+    }
+    const sorted = [...buckets.values()].sort((x, y) => y.score - x.score);
+    if (!sorted.length) return null;
+    const rgb = (c: { r: number; g: number; b: number; n: number }): Rgb => [c.r / c.n, c.g / c.n, c.b / c.n];
+    const primary = rgb(sorted[0]);
+    const second = sorted.slice(1).find((c) => {
+      const col = rgb(c);
+      return Math.hypot(col[0] - primary[0], col[1] - primary[1], col[2] - primary[2]) > 55;
+    });
+    return fromRgb(primary, second ? rgb(second) : primary);
+  } catch {
+    return null;
+  }
+}
+function paletteFromTint(tint: string): ArtPalette | null {
+  const m = /^#?([0-9a-f]{6})$/i.exec(tint.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const c: Rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return fromRgb(c, mix(c, [255, 255, 255], 0.2));
+}
+
+const paletteCache = new Map<string, ArtPalette | null>();
+
+/** Dominant colours pulled from the current artwork for the Music backdrop. */
+export function useArtPalette(url: string | null, tint?: string | null): ArtPalette | null {
+  const key = `${url ?? ""}|${tint ?? ""}`;
+  const [state, setState] = useState<{ key: string; palette: ArtPalette | null }>({ key: "", palette: null });
+
+  useEffect(() => {
+    let alive = true;
+    if (url) {
+      if (paletteCache.has(url)) {
+        const cached = paletteCache.get(url) ?? null;
+        setState({ key, palette: cached ?? (tint ? paletteFromTint(tint) : null) });
+        return;
+      }
+      setState({ key, palette: tint ? paletteFromTint(tint) : null });
+      void extractPalette(url).then((palette) => {
+        paletteCache.set(url, palette);
+        if (!alive) return;
+        setState({ key, palette: palette ?? (tint ? paletteFromTint(tint) : null) });
+      });
+      return () => {
+        alive = false;
+      };
+    }
+    setState({ key, palette: tint ? paletteFromTint(tint) : null });
+  }, [key, url, tint]);
+
+  return state.key === key ? state.palette : null;
+}

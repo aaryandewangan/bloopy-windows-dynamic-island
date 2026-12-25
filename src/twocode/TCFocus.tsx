@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FocusInfo } from "../services/bridge";
 import type { BloopState } from "./TCPanel";
-import { bridge } from "../services/bridge";
 import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 
@@ -58,13 +57,13 @@ export function TCFocus({ b }: { b: BloopState }) {
   const [ringFrom, ringTo] = RING_COLORS[displayKind];
   const minutes = configured(displayKind);
 
-  const start = () => run(bridge.focusStart(displayKind, minutes));
-  const pause = () => run(bridge.focusPause().then(() => setPaused(true)));
-  const resume = () => run(bridge.focusResume().then(() => setPaused(false)));
+  const start = () => run(b.focusStart(displayKind, minutes));
+  const pause = () => run(b.focusPause().then(() => setPaused(true)));
+  const resume = () => run(b.focusResume().then(() => setPaused(false)));
   const reset = () => {
     setPaused(false);
     setSelected(displayKind);
-    run(bridge.focusReset());
+    run(b.focusReset());
   };
   const toggle = () => {
     if (busy) return;
@@ -76,7 +75,7 @@ export function TCFocus({ b }: { b: BloopState }) {
     if (busy || kind === displayKind) return;
     setSelected(kind);
     setPaused(false);
-    if (active) run(bridge.focusReset());
+    if (active) run(b.focusReset());
   };
   const adjust = (delta: number) => {
     if (active || busy) return;

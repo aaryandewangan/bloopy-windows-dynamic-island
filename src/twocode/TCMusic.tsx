@@ -3,7 +3,7 @@ import type { BloopState } from "./TCPanel";
 import { useNow } from "../hooks/useNow";
 import { usePlaybackPosition, useLyrics, formatClockMs } from "../hooks/useLyrics";
 import { activeLineIndex } from "../services/lyrics";
-import { useMediaArt } from "../services/mediaArt";
+import { useArtPalette, useMediaArt } from "../services/mediaArt";
 import { TCIcon } from "./icons";
 export function TCMusic({ b }: { b: BloopState }) {
   const { media, settings } = b;
@@ -23,7 +23,11 @@ export function TCMusic({ b }: { b: BloopState }) {
   const date = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   const progress = media.duration_ms > 0 ? Math.min(100, (pos / media.duration_ms) * 100) : 0;
   const source = art.label || (/spotify/i.test(media.source_app) ? "Spotify" : "Windows media");
-  const style = { "--tc-art": art.url ? `url("${art.url}")` : "none" } as CSSProperties;
+  const palette = useArtPalette(art.url, art.tint);
+  const style = {
+    "--tc-art": art.url ? `url("${art.url}")` : "none",
+    ...(palette ? { "--tc-m-a": palette.a, "--tc-m-b": palette.b, "--tc-m-c": palette.c, "--tc-m-glow": palette.glow } : {}),
+  } as CSSProperties;
   return (
     <div className="tc-music" style={style}>
       <div className="tc-music__bg" aria-hidden="true" />
