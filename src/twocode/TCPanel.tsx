@@ -9,6 +9,7 @@ import { Orb } from "./Orb";
 import { TCIcon } from "./icons";
 import { TCMusic } from "./TCMusic";
 import { TCFocus } from "./TCFocus";
+import { TCPrivacy } from "./TCPrivacy";
 import { TCStore } from "./TCStore";
 import { TCSimple } from "./TCSimple";
 
@@ -45,8 +46,9 @@ export function TCPanel({ b }: { b: BloopState }) {
         {tab === "music" && <TCMusic b={b} />}
         {tab === "focus" && <TCFocus b={b} />}
         {tab === "store" && <TCStore />}
+        {tab === "privacy" && <TCPrivacy b={b} />}
         {tab === "settings" && <TCSettings b={b} />}
-        {!["home", "music", "focus", "store", "settings"].includes(tab) && <TCSimple tab={tab} b={b} />}
+        {!["home", "music", "focus", "store", "privacy", "settings"].includes(tab) && <TCSimple tab={tab} b={b} />}
       </div>
       <button type="button" className="tc-close" aria-label="Collapse Bloop" onClick={close}>
         <TCIcon name="down" size={18} />
