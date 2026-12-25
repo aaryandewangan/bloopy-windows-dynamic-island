@@ -78,8 +78,8 @@ impl CompactSize {
         )
     }
 }
-pub const EXPANDED_PILL_WIDTH: f64 = 720.0;
-pub const EXPANDED_PILL_HEIGHT: f64 = 480.0;
+pub const EXPANDED_PILL_WIDTH: f64 = 980.0;
+pub const EXPANDED_PILL_HEIGHT: f64 = 500.0;
 
 /// Transparent margin on the left, right and bottom of the pill so shadows have
 /// room to render. The top edge has no padding: the island hangs flush from
@@ -128,6 +128,9 @@ impl IslandMode {
 pub const DEFAULT_ACCENT: &str = "#B9F5D8";
 pub const DEFAULT_WEATHER_UNIT: &str = "celsius";
 pub const DEFAULT_SURFACE_STYLE: &str = "glass";
+/// Interface shell: `twocode` (default) or `veylit`.
+pub const DEFAULT_UI_STYLE: &str = "twocode";
+pub const UI_STYLES: &[&str] = &["twocode", "veylit"];
 /// Surface materials users can choose for the island.
 pub const SURFACE_STYLES: &[&str] = &["glass", "matte", "clear", "midnight", "aurora"];
 /// Stat ids shown in the compact game HUD.
@@ -322,6 +325,8 @@ pub struct BloopSettings {
     pub calendar_notes: Vec<CalendarNote>,
     /// Surface material: `glass`, `matte`, `clear`, `midnight` or `aurora`.
     pub surface_style: String,
+    /// Interface shell: `twocode` (default) or `veylit`.
+    pub ui_style: String,
     /// Opacity of the island's background surface, 0.35 to 1.0.
     pub island_opacity: f32,
     /// Custom hex colour for buttons and controls; empty uses `accent`.
@@ -380,6 +385,7 @@ impl Default for BloopSettings {
             weather_unit: DEFAULT_WEATHER_UNIT.to_string(),
             calendar_notes: Vec::new(),
             surface_style: DEFAULT_SURFACE_STYLE.to_string(),
+            ui_style: DEFAULT_UI_STYLE.to_string(),
             island_opacity: 1.0,
             button_color: String::new(),
             island_color: String::new(),
@@ -439,6 +445,12 @@ impl BloopSettings {
             style
         } else {
             DEFAULT_SURFACE_STYLE.to_string()
+        };
+        let ui = self.ui_style.trim().to_ascii_lowercase();
+        self.ui_style = if UI_STYLES.contains(&ui.as_str()) {
+            ui
+        } else {
+            DEFAULT_UI_STYLE.to_string()
         };
         self.island_opacity = if self.island_opacity.is_finite() {
             self.island_opacity.clamp(0.35, 1.0)
@@ -598,8 +610,8 @@ mod tests {
 
     #[test]
     fn expanded_window_wraps_pill_with_padding() {
-        assert_eq!(IslandMode::Expanded.pill_size(), (720.0, 480.0));
-        assert_eq!(IslandMode::Expanded.window_size(), (740.0, 490.0));
+        assert_eq!(IslandMode::Expanded.pill_size(), (980.0, 500.0));
+        assert_eq!(IslandMode::Expanded.window_size(), (1000.0, 510.0));
     }
 
     #[test]

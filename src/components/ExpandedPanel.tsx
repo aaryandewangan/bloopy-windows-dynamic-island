@@ -476,6 +476,26 @@ export function ExpandedPanel({
     <div className="panel" data-no-toggle>
       <section className="panel__main">
         <header className="panel__header">
+          <nav className="tabbar" aria-label="Bloop pages">
+            {PAGES.map((page, index) => {
+              const selected = !showingEditor && index === activeIndex;
+              return (
+                <button
+                  key={page.id}
+                  type="button"
+                  className="tabpill"
+                  data-active={selected}
+                  aria-label={page.title}
+                  aria-current={selected ? "page" : undefined}
+                  title={page.title}
+                  onClick={() => goToIndex(index)}
+                >
+                  <Icon name={page.icon} size={14} />
+                  {selected && <span className="tabpill__label">{page.label}</span>}
+                </button>
+              );
+            })}
+          </nav>
           <div className="panel__heading-group">
             {showingEditor && (
               <button
@@ -589,23 +609,6 @@ export function ExpandedPanel({
               </div>
             )}
           </div>
-          {!showingEditor && (
-            <nav className="page-dots" aria-label="Pages">
-              {PAGES.map((page, index) => (
-                <button
-                  key={page.id}
-                  type="button"
-                  className="page-dot"
-                  data-active={index === activeIndex}
-                  data-label={page.label}
-                  aria-label={page.label}
-                  title={page.label}
-                  aria-current={index === activeIndex ? "page" : undefined}
-                  onClick={() => goToIndex(index)}
-                />
-              ))}
-            </nav>
-          )}
         </div>
       </section>
     </div>

@@ -52,7 +52,7 @@ const SURFACES: { value: SurfaceStyle; name: string; hint: string }[] = [
 
 /** Pastel body colours offered in Settings (first is the default). */
 const ACCENTS = [
-  { value: "#B9F5D8", name: "Mint" },
+  { value: "#5CDB9E", name: "Mint" },
   { value: "#A8D8FF", name: "Sky" },
   { value: "#C9B8FF", name: "Lilac" },
   { value: "#FFC6A5", name: "Peach" },
@@ -266,6 +266,28 @@ export function SettingsPanel({
           <span className="settings-card__title">Appearance</span>
           <span className="settings-card__hint">Current accent: {accentName}</span>
         </header>
+        <div className="ui-style-row" role="group" aria-label="Interface style">
+          <button
+            type="button"
+            className="ui-style-option"
+            data-active={(settings.ui_style ?? "twocode") === "twocode"}
+            aria-pressed={(settings.ui_style ?? "twocode") === "twocode"}
+            onClick={() => onSettings({ ui_style: "twocode" })}
+          >
+            <span className="ui-style-option__name">TwoCode</span>
+            <span className="ui-style-option__hint">Glass deck, orb face</span>
+          </button>
+          <button
+            type="button"
+            className="ui-style-option"
+            data-active={settings.ui_style === "veylit"}
+            aria-pressed={settings.ui_style === "veylit"}
+            onClick={() => onSettings({ ui_style: "veylit" })}
+          >
+            <span className="ui-style-option__name">Veylit</span>
+            <span className="ui-style-option__hint">Black notch, tab bar</span>
+          </button>
+        </div>
         <div className="swatch-row" role="group" aria-label="Blob colour">
           {ACCENTS.map((accent) => {
             const selected = settings.accent.toLowerCase() === accent.value.toLowerCase();
@@ -368,6 +390,7 @@ export function SettingsPanel({
         </div>
       </section>
 
+      {settings.ui_style !== "twocode" && (
       <section className="settings-card card visi-teaser">
         <header className="settings-card__head">
           <span className="settings-card__title">Bloop character</span>
@@ -396,6 +419,7 @@ export function SettingsPanel({
           </button>
         </div>
       </section>
+      )}
 
       <section className="settings-card card">
         <header className="settings-card__head">

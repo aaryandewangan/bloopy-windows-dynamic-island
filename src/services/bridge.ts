@@ -116,6 +116,7 @@ export interface GameInfo {
 }
 
 export type SurfaceStyle = "glass" | "matte" | "clear" | "midnight" | "aurora";
+export type UiStyle = "twocode" | "veylit";
 export type HudStat = "cpu" | "gpu" | "fps" | "fps_low" | "temp" | "ram" | "vram" | "clock";
 export const HUD_STATS: { id: HudStat; label: string }[] = [
   { id: "cpu", label: "CPU" },
@@ -222,6 +223,7 @@ export interface BloopSettings {
   weather_unit: WeatherUnit;
   calendar_notes: CalendarNote[];
   surface_style: SurfaceStyle;
+  ui_style: UiStyle;
   /** Opacity of the island's background surface, 0.35 to 1.0. */
   island_opacity: number;
   /** Custom hex colour for buttons/controls; empty uses `accent`. */
@@ -251,7 +253,7 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   spontaneous_enabled: true,
   onboarding_completed: false,
   frequency: 3,
-  accent: "#B9F5D8",
+  accent: "#5CDB9E",
   launch_on_startup: false,
   eye_tracking: true,
   compact_show_clock: true,
@@ -266,6 +268,7 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   weather_unit: "celsius",
   calendar_notes: [],
   surface_style: "glass",
+  ui_style: "twocode",
   island_opacity: 1,
   button_color: "",
   island_color: "",

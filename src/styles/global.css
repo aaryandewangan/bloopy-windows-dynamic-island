@@ -8,29 +8,29 @@
   --island-padding: 10px;
   --island-radius-compact: 28px;
   --island-radius-expanded: 34px;
-  --accent: #b9f5d8;
+  --accent: #5cdb9e;
 
-  --ink: #f4f6f5;
-  --ink-dim: rgba(244, 246, 245, 0.64);
-  --ink-faint: rgba(244, 246, 245, 0.44);
-  --ink-ghost: rgba(244, 246, 245, 0.28);
+  --ink: #ffffff;
+  --ink-dim: rgba(255, 255, 255, 0.68);
+  --ink-faint: rgba(255, 255, 255, 0.5);
+  --ink-ghost: rgba(255, 255, 255, 0.3);
 
-  --surface: rgba(255, 255, 255, 0.05);
-  --surface-raised: rgba(255, 255, 255, 0.085);
-  --surface-hover: rgba(255, 255, 255, 0.12);
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.12);
+  --surface: rgba(255, 255, 255, 0.08);
+  --surface-raised: rgba(255, 255, 255, 0.11);
+  --surface-hover: rgba(255, 255, 255, 0.13);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
 
-  --green: #4ade80;
-  --green-bright: #86efac;
-  --green-soft: rgba(74, 222, 128, 0.16);
-  --red: #ff9494;
-  --amber: #ffd166;
+  --green: #5cdb9e;
+  --green-bright: #82e8ba;
+  --green-soft: rgba(92, 219, 158, 0.16);
+  --red: #ff6b6b;
+  --amber: #ff9e3d;
   --sky: #7cc4ff;
   --lilac: #c9b8ff;
 
-  --bg: #060607;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bg: #000000;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
   color-scheme: dark;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;

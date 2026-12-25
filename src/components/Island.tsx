@@ -29,6 +29,8 @@ import { WeatherIcon } from "./WeatherIcon";
 import "../styles/island.css";
 import "../styles/panels.css";
 import "../styles/pages.css";
+import "../styles/veylit.css";
+import "../styles/twocode.css";
 
 /** Compact pill metrics mirror src-tauri/src/core/config.rs. */
 const MINI_PILL_WIDTH = 52;
@@ -410,6 +412,7 @@ export function Island() {
     <div
       className="island-stage"
       data-style={settings.surface_style}
+      data-ui-style={settings.ui_style ?? "twocode"}
       data-custom-island={settings.island_color ? "true" : undefined}
       data-moving={moving || undefined}
       style={
@@ -419,6 +422,8 @@ export function Island() {
           "--island-color": settings.island_color || undefined,
           "--compact-pill-width": `${compactSize.width}px`,
           "--compact-pill-height": `${compactSize.height}px`,
+          "--island-art": mediaArt.url ? `url("${mediaArt.url}")` : undefined,
+          "--island-tint": mediaArt.tint || undefined,
         } as CSSProperties
       }
       onMouseEnter={revealCompact}

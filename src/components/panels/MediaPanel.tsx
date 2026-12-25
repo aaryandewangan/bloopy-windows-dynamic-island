@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useLyrics, usePlaybackPosition, formatClockMs } from "../../hooks/useLyrics";
 import { useNow } from "../../hooks/useNow";
@@ -38,6 +38,20 @@ function formatLyricsOffset(offsetMs: number): string {
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+/** Friendly source name for the TwoCode-style player header. */
+function prettySource(source: string, platform: string | null): string {
+  if (platform) return platform;
+  const raw = source || "";
+  if (/spotify/i.test(raw)) return "Spotify";
+  if (/msedge|edge/i.test(raw)) return "Microsoft Edge";
+  if (/chrome/i.test(raw)) return "Chrome";
+  if (/firefox/i.test(raw)) return "Firefox";
+  if (/brave/i.test(raw)) return "Brave";
+  const tail = (raw.split("!").pop() || raw).replace(/\.exe$/i, "");
+  const word = tail.split(/[._-]/)[0] || "";
+  return word ? word.charAt(0).toUpperCase() + word.slice(1) : "Windows media";
 }
 
 /** Now Playing: media transport plus synced lyrics side by side. */
@@ -97,6 +111,217 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
       .catch((e) => setOutputError(e instanceof Error ? e.message : String(e)))
       .finally(() => setOutputBusy(false));
   };
+
+  const twoCode = (settings.ui_style ?? "twocode") === "twocode";
+  if (twoCode) {
+    const shortDate = `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][now.getDay()]} ${now.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][now.getMonth()]}`;
+    const source = prettySource(media.source_app, art.label);
+    const tint = art.tint || "#9c3f63";
+    const style = {
+      "--tc-tint": tint,
+      ...(art.url ? { "--tc-art": `url("${art.url}")` } : {}),
+    } as CSSProperties;
+    const remaining = Math.max(0, media.duration_ms - position);
+    return (
+      <div className="view view--media view--tc-music">
+        <div className="tc-music" style={style}>
+          <div className="tc-music__top">
+            <span className="tc-music__source">
+              {source}
+              {currentOutput ? (
+                <>
+                  {" · "}
+                  <Icon name="speaker" size={11} /> {currentOutput.name}
+                </>
+              ) : null}
+            </span>
+            <span className="tc-music__clock">
+              {shortDate} <b>{clock}</b>
+            </span>
+            <span className="tc-music__eq" data-playing={playing} aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+
+          <div className="tc-music__body">
+            <section className="tc-player" aria-label="Now playing">
+              <div className="tc-track-row">
+                <div className="tc-art" data-has-art={Boolean(art.url)} data-playing={playing}>
+                  {art.url ? <img src={art.url} alt="" /> : <Icon name="media" size={34} />}
+                </div>
+                <div className="tc-track">
+                  <div className="tc-track__title">{hasTrack ? media.title : "Nothing playing"}</div>
+                  <div className="tc-track__artist">
+                    {hasTrack ? media.artist || "Unknown artist" : "Start a track anywhere"}
+                  </div>
+                  <div className="tc-track__viz" aria-hidden={false}>
+                    <AudioVisualizer />
+                  </div>
+                </div>
+              </div>
+
+              <div className="tc-seek">
+                <span className="tc-seek__time">{hasTrack ? formatClockMs(position) : "0:00"}</span>
+                <span className="tc-seek__bar">
+                  <span style={{ width: `${playing || position > 0 ? progress : 0}%` }} />
+                </span>
+                <span className="tc-seek__time tc-seek__time--end">
+                  {hasTrack && media.duration_ms > 0 ? `-${formatClockMs(remaining)}` : "-:--"}
+                </span>
+              </div>
+
+              <div className="tc-controls" role="group" aria-label="Playback controls">
+                <button
+                  type="button"
+                  className="tc-ctrl"
+                  aria-label="Previous track"
+                  disabled={!hasTrack}
+                  onClick={() => onControl("prev")}
+                >
+                  <Icon name="prev" size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="tc-ctrl tc-ctrl--primary"
+                  aria-label={playing ? "Pause" : "Play"}
+                  disabled={!hasTrack}
+                  onClick={() => onControl("toggle")}
+                >
+                  <Icon name={playing ? "pause" : "play"} size={19} />
+                </button>
+                <button
+                  type="button"
+                  className="tc-ctrl"
+                  aria-label="Next track"
+                  disabled={!hasTrack}
+                  onClick={() => onControl("next")}
+                >
+                  <Icon name="next" size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="tc-ctrl tc-ctrl--chip"
+                  data-active={media.repeat === "track" || media.repeat === "list"}
+                  aria-pressed={media.repeat === "track" || media.repeat === "list"}
+                  aria-label={media.repeat === "track" || media.repeat === "list" ? "Turn repeat off" : "Repeat"}
+                  title={media.repeat === "track" || media.repeat === "list" ? "Repeat on" : "Repeat"}
+                  disabled={!hasTrack}
+                  onClick={() => onControl("repeat")}
+                >
+                  <Icon name="loop" size={15} />
+                </button>
+              </div>
+
+              <div className="tc-player__tools">
+                <label className="tc-output" title={outputError ?? "Switch audio output"}>
+                  <Icon name="speaker" size={12} />
+                  <select
+                    value={currentOutput?.id ?? ""}
+                    disabled={outputBusy || outputs.length === 0}
+                    aria-label="Audio output device"
+                    onChange={(event) => switchOutput(event.target.value)}
+                  >
+                    {!currentOutput && <option value="">{outputError ?? "No output devices"}</option>}
+                    {outputs.map((device) => (
+                      <option key={device.id} value={device.id}>
+                        {device.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="tc-sync" role="group" aria-label="Lyrics timing">
+                  <button
+                    type="button"
+                    aria-label="Lyrics earlier by 0.25 seconds"
+                    title="Lyrics earlier (-0.25 s)"
+                    disabled={lyricsOffset <= -LYRICS_OFFSET_LIMIT_MS}
+                    onClick={() => shiftLyrics(-LYRICS_OFFSET_STEP_MS)}
+                  >
+                    -
+                  </button>
+                  <button
+                    type="button"
+                    className="tc-sync__val"
+                    data-shifted={lyricsOffset !== 0}
+                    aria-label="Reset lyrics offset"
+                    title={lyricsOffset === 0 ? "Lyrics are in sync" : "Click to reset offset"}
+                    disabled={lyricsOffset === 0}
+                    onClick={() => onSettings({ lyrics_offset_ms: 0 })}
+                  >
+                    {formatLyricsOffset(lyricsOffset)}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delay lyrics by 0.25 seconds"
+                    title="Lyrics later (+0.25 s)"
+                    disabled={lyricsOffset >= LYRICS_OFFSET_LIMIT_MS}
+                    onClick={() => shiftLyrics(LYRICS_OFFSET_STEP_MS)}
+                  >
+                    +
+                  </button>
+                  <button type="button" aria-label="Reload lyrics" title="Reload lyrics" disabled={!hasTrack} onClick={lyrics.reload}>
+                    <Icon name="refresh" size={11} />
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <section className="tc-lyrics" aria-label="Live lyrics">
+              {!hasTrack ? (
+                <div className="tc-lyrics__empty">
+                  <strong>Nothing playing</strong>
+                  <span>Play a track and its synced lyrics appear here, line by line.</span>
+                </div>
+              ) : lyrics.status === "loading" ? (
+                <div className="tc-lyrics__empty">
+                  <span className="spinner" aria-hidden="true" />
+                  <strong>Looking up lyrics…</strong>
+                  <span>Searching LRCLIB for this track.</span>
+                </div>
+              ) : lyrics.status === "error" ? (
+                <div className="tc-lyrics__empty">
+                  <strong>Lyrics unavailable</strong>
+                  <span>{lyrics.error}</span>
+                  <button type="button" className="tc-ctrl tc-ctrl--chip" onClick={lyrics.reload}>
+                    <Icon name="refresh" size={13} /> Try again
+                  </button>
+                </div>
+              ) : result?.kind === "none" ? (
+                <div className="tc-lyrics__empty">
+                  <strong>{result.instrumental ? "Instrumental track" : "No lyrics found"}</strong>
+                  <span>
+                    {result.instrumental
+                      ? "LRCLIB marks this track as instrumental — enjoy the music."
+                      : "LRCLIB has no lyrics for this track. It may be a remix, a short clip or a local file."}
+                  </span>
+                </div>
+              ) : result?.kind === "plain" ? (
+                <div className="tc-lyrics__plain">{result.plain}</div>
+              ) : (
+                <div className="tc-lyrics__scroll">
+                  {lines.map((line, index) => {
+                    const active = index === activeIndex;
+                    return (
+                      <p
+                        key={`${line.timeMs}-${index}`}
+                        ref={active ? activeRef : undefined}
+                        className={`tc-lyric${active ? " tc-lyric--active" : ""}${index < activeIndex ? " tc-lyric--past" : ""}`}
+                      >
+                        {line.text}
+                      </p>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="view view--media">

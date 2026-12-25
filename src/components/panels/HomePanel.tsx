@@ -89,6 +89,118 @@ export function HomePanel(props: HomePanelProps) {
       : undefined;
   const progress = media.duration_ms > 0 ? Math.min(100, (position / media.duration_ms) * 100) : 0;
   const art = useMediaArt(media);
+  const twoCode = (settings.ui_style ?? "twocode") === "twocode";
+
+  if (twoCode) {
+    const shortDate = `${WEEKDAYS[now.getDay()].slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()].slice(0, 3)}`;
+    const statusLine = game.active
+      ? `In game · ${game.name}`
+      : devices.microphone || devices.camera
+        ? [devices.microphone ? "Mic live" : "Mic quiet", devices.camera ? "Cam live" : "Cam quiet"].join(" · ")
+        : todayNotes.length > 0
+          ? todayNotes[0].text
+          : media.playing
+            ? "Listening along"
+            : "Bloop is here";
+    return (
+      <div className="view view--home view--tc-home">
+        <div className="tc-home">
+          <div className="tc-home__left">
+            <div className="tc-clock">{time}</div>
+            <div className="tc-date">{shortDate}</div>
+            <div className="tc-sub">{contextLine(props)}</div>
+            <button
+              type="button"
+              className="tc-wx"
+              onClick={() => onOpenPage("settings")}
+              title="Weather · change city or unit in Settings"
+            >
+              {w ? (
+                <>
+                  <WeatherIcon condition={w.condition} isDay={w.isDay} size={20} />
+                  <span className="tc-wx__temp">{temp}</span>
+                  <span className="tc-wx__meta">
+                    {conditionLabel(w.code)} · {w.place}
+                  </span>
+                </>
+              ) : weather.status === "error" ? (
+                <>
+                  <Icon name="alert" size={15} />
+                  <span className="tc-wx__meta">{weather.error ?? "Weather unavailable"}</span>
+                </>
+              ) : (
+                <>
+                  <span className="spinner" />
+                  <span className="tc-wx__meta">Loading weather</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="tc-home__center">
+            <button
+              type="button"
+              className="tc-orb"
+              aria-label="Open Bloop"
+              title="Bloop"
+              onClick={() => onOpenPage("settings")}
+            >
+              <Blob
+                mood={command.state}
+                animation={command.animation}
+                nonce={command.nonce}
+                size="hero"
+                eye={settings.eye_tracking ? eye : null}
+              />
+            </button>
+          </div>
+
+          <div className="tc-home__right">
+            {media.has_session && media.title ? (
+              <button type="button" className="tc-now" onClick={() => onOpenPage("media")}>
+                <span className="tc-now__title">{media.title}</span>
+                <span className="tc-now__artist">{media.artist || "Unknown artist"}</span>
+                <span className="tc-now__bar">
+                  <span className="tc-eq" data-playing={media.playing} aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span className="tc-progress">
+                    <span style={{ width: `${progress}%` }} />
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <div className="tc-now tc-now--empty">
+                <span className="tc-now__title">Nothing playing</span>
+                <span className="tc-now__artist">Start a track anywhere</span>
+                <span className="tc-now__bar">
+                  <span className="tc-eq" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  <span className="tc-progress">
+                    <span style={{ width: "0%" }} />
+                  </span>
+                </span>
+              </div>
+            )}
+            <div className="tc-status">
+              <Icon name="sparkles" size={16} />
+              <span>{statusLine}</span>
+            </div>
+            {activeLine && media.playing && (
+              <p className="tc-home__lyric">“{activeLine.text}”</p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="view view--home">

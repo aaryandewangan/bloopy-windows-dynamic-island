@@ -3,7 +3,7 @@
  * header. Panel content lives in `panels.css`.
  *
  * The window is 72x46 logical px as mini Bloop (flush with the top edge of the
- * screen), stretches to fit the compact pill or game HUD, and is 740x490 in
+ * screen), stretches to fit the compact pill or game HUD, and is 1000x510 in
  * expanded mode (see src-tauri/src/core/config.rs). The stage has no top
  * padding; the side/bottom padding gives shadows room and the pill fills the
  * rest.
@@ -26,8 +26,8 @@ html.is-mock .island-stage {
 }
 
 html.is-mock .island-stage:has(.island[data-expanded="true"]) {
-  width: 740px;
-  height: 490px;
+  width: 1000px;
+  height: 510px;
 }
 
 .island {

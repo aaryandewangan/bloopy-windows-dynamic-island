@@ -94,7 +94,7 @@ every character option, saved with the rest of Bloop's settings:
   is behind it; unlocking brings interaction back.
 - **Click to expand, click again to collapse** — the window itself tweens
   between the compact island (72×46 logical px as mini Bloop, up to 640×66 as
-  a stretched pill/HUD) and the expanded panel (740×490 including the
+  a stretched pill/HUD) and the expanded panel (1000×510 including the
   transparent side/bottom margin) with an ease-out resize while staying anchored
   to the top edge of the screen, horizontally centered and always on top. Clicking outside the
   island or pressing `Escape` collapses it again. Clicking Bloop makes Bloop
