@@ -223,6 +223,8 @@ export interface BloopSettings {
   weather_location: string;
   weather_unit: WeatherUnit;
   calendar_notes: CalendarNote[];
+  /** Google Calendar secret iCal link; empty when not connected. */
+  google_calendar_url: string;
   surface_style: SurfaceStyle;
   ui_style: UiStyle;
   /** Opacity of the island's background surface, 0.35 to 1.0. */
@@ -268,6 +270,7 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   weather_location: "",
   weather_unit: "celsius",
   calendar_notes: [],
+  google_calendar_url: "",
   surface_style: "glass",
   ui_style: "twocode",
   island_opacity: 1,
@@ -592,6 +595,26 @@ function sortedMockStore() {
   return [...mockStoredFiles].sort((a, b) => b.stored_at_ms - a.stored_at_ms || b.id.localeCompare(a.id));
 }
 
+function mockGoogleCalendarIcs() {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const stamp = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const event = (uid: string, title: string, offset: number, h: number, min: number, dur: number, loc: string, extra = "") => {
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, min, 0);
+    const end = new Date(start.getTime() + dur * 60_000);
+    return ["BEGIN:VEVENT", `UID:${uid}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${title}`, `LOCATION:${loc}`, extra, "END:VEVENT"].filter(Boolean);
+  };
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bloop Sample//EN",
+    ...event("sample-1", "Design sync", 0, 10, 30, 45, "Google Meet"),
+    ...event("sample-2", "1:1 with Maya", 0, 16, 0, 30, "Room 4"),
+    ...event("sample-3", "Release review", 2, 14, 0, 60, "Google Meet"),
+    ...event("sample-4", "Sprint planning", 4, 11, 0, 60, "Room 2"),
+    ...event("sample-5", "Team standup", 1, 9, 30, 20, "Google Meet", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=15"),
+    "END:VCALENDAR",
+  ].join("\r\n");
+}
+
 function emitMockFocus() {
   mockListeners.focus.forEach((listener) => listener({ ...mockState.focus }));
 }
@@ -750,6 +773,11 @@ export const bridge = {
   async focusReset(): Promise<FocusInfo> {
     if (IS_MOCK) return mockFocusReset();
     return invoke<FocusInfo>("focus_reset");
+  },
+  /** Fetches the Google Calendar ICS text through the local Rust backend. */
+  async fetchGoogleCalendar(url: string): Promise<string> {
+    if (IS_MOCK) return mockGoogleCalendarIcs();
+    return invoke<string>("fetch_google_calendar", { url });
   },
   async storeList(): Promise<StoredFile[]> {
     if (IS_MOCK) return sortedMockStore();

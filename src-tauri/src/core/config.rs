@@ -323,6 +323,8 @@ pub struct BloopSettings {
     pub weather_unit: String,
     /// Local calendar notes, stored on this PC only.
     pub calendar_notes: Vec<CalendarNote>,
+    /// Google Calendar secret iCal address; empty when not connected.
+    pub google_calendar_url: String,
     /// Surface material: `glass`, `matte`, `clear`, `midnight` or `aurora`.
     pub surface_style: String,
     /// Interface shell: `twocode` (default) or `veylit`.
@@ -384,6 +386,7 @@ impl Default for BloopSettings {
             weather_location: String::new(),
             weather_unit: DEFAULT_WEATHER_UNIT.to_string(),
             calendar_notes: Vec::new(),
+            google_calendar_url: String::new(),
             surface_style: DEFAULT_SURFACE_STYLE.to_string(),
             ui_style: DEFAULT_UI_STYLE.to_string(),
             island_opacity: 1.0,
@@ -423,6 +426,12 @@ impl BloopSettings {
             "fahrenheit".to_string()
         } else {
             DEFAULT_WEATHER_UNIT.to_string()
+        };
+        let gcal = self.google_calendar_url.trim().to_string();
+        self.google_calendar_url = if gcal.starts_with("https://") || gcal.starts_with("http://") || gcal.starts_with("webcal://") {
+            truncate_chars(&gcal, 600)
+        } else {
+            String::new()
         };
         self.calendar_notes = self
             .calendar_notes

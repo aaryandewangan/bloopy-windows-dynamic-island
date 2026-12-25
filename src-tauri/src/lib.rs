@@ -124,6 +124,7 @@ pub fn run() {
             commands::store::store_add_files,
             commands::store::store_remove,
             commands::store::store_drag_out,
+            commands::calendar::fetch_google_calendar,
             commands::extras::audio_outputs,
             commands::extras::set_audio_output,
             commands::extras::radios_status,

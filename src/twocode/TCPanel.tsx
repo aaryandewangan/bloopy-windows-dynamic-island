@@ -19,9 +19,8 @@ export const TC_TABS = [
   { id: "focus", icon: "timer", label: "Timer" },
   { id: "store", icon: "tray", label: "Store" },
   { id: "privacy", icon: "clipboard", label: "Privacy" },
-  { id: "notes", icon: "note", label: "Notes" },
   { id: "calendar", icon: "calendar", label: "Calendar" },
-  { id: "links", icon: "mail", label: "About" },
+  { id: "notifications", icon: "bell", label: "Notifications" },
   { id: "settings", icon: "more", label: "Settings" },
 ] as const;
 export type TCTabId = (typeof TC_TABS)[number]["id"];
