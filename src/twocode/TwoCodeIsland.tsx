@@ -3,7 +3,7 @@ import { useBloop } from "../hooks/useBloop";
 import { useNow } from "../hooks/useNow";
 import { usePlaybackPosition, useLyrics } from "../hooks/useLyrics";
 import { activeLineIndex } from "../services/lyrics";
-import { useMediaArt } from "../services/mediaArt";
+import { useArtPalette, useMediaArt } from "../services/mediaArt";
 import { bridge, IS_MOCK } from "../services/bridge";
 import { compactCopy } from "../services/copy";
 import { formatGameTime, statFor } from "../services/hud";
@@ -38,9 +38,10 @@ function sparkPoints(values: number[]): string {
 
 export function TwoCodeIsland() {
   const b = useBloop();
-  const { expanded, media, settings, command, weather, focus, game, hardware, hardwareHistory, devices, battery, notification, toggle, hover, control, setMicMuted, updateSettings, focusPause, focusResume, focusReset } = b;
+  const { expanded, media, settings, command, weather, focus, game, hardware, hardwareHistory, devices, battery, notification, toggle, hover, setMicMuted, updateSettings, focusPause, focusResume, focusReset } = b;
   const now = useNow(1000);
   const art = useMediaArt(media);
+  const palette = useArtPalette(art.url, art.tint);
   const pos = usePlaybackPosition(media);
   const lyrics = useLyrics(media);
   const lines = lyrics.result?.kind === "synced" ? lyrics.result.lines : [];
@@ -56,8 +57,6 @@ export function TwoCodeIsland() {
   const musicLine2 = lyricB || media.artist.trim() || (lyricA ? "Unknown artist" : "Now playing");
   const hasTrack = media.has_session && media.title.trim().length > 0;
   const musicPlaying = hasTrack && media.playing;
-  const progress = media.duration_ms > 0 ? Math.max(0, Math.min(100, (pos / media.duration_ms) * 100)) : 0;
-  const repeatOn = media.repeat === "track" || media.repeat === "list";
   const time = clockText(now);
   const w = weather.data;
   const showClock = settings.compact_show_clock;
@@ -256,7 +255,7 @@ export function TwoCodeIsland() {
   const islandLabel = expanded ? "Bloop, click to collapse" : compactMode === "hidden" ? "Bloop is hidden while gaming" : compactMode === "hud" ? `Game HUD · ${game.name}` : compactLocked ? "Bloop, pill locked" : pillKind === "music" ? "Bloop, now playing" : pillKind === "timer" ? "Bloop, timer" : "Bloop, click to expand";
   return (
     <EyeTrackingProvider enabled={settings.eye_tracking}>
-      <div className="tc-stage" data-style={settings.surface_style === "matte" || settings.surface_style === "midnight" ? "matte" : "glass"} data-ui-style={settings.ui_style ?? "twocode"} style={{ "--tc-pill-w": `${compactSize.width}px`, "--tc-pill-h": `${compactSize.height}px` } as CSSProperties} onMouseEnter={revealCompact} onMouseMove={revealCompact} onMouseLeave={leaveCompact}>
+      <div className="tc-stage" data-style={settings.surface_style === "matte" || settings.surface_style === "midnight" ? "matte" : "glass"} data-ui-style={settings.ui_style ?? "twocode"} style={{ "--tc-pill-w": `${compactSize.width}px`, "--tc-pill-h": `${compactSize.height}px`, ...(palette ? { "--tc-m-a": palette.a, "--tc-m-b": palette.b, "--tc-m-c": palette.c, "--tc-m-glow": palette.glow } : {}) } as CSSProperties} onMouseEnter={revealCompact} onMouseMove={revealCompact} onMouseLeave={leaveCompact}>
         <div className="tc-island" data-expanded={expanded} data-mode={compactMode} data-music={musicPlaying ? "true" : undefined} data-timer={focusActive ? "true" : undefined} data-locked={compactLocked || undefined} data-overlay-pinned={overlayPinned || undefined} role={isHudOnly || compactMode === "hidden" ? "group" : "button"} tabIndex={isHudOnly || compactMode === "hidden" ? -1 : 0} aria-expanded={isHudOnly || compactMode === "hidden" ? undefined : expanded} aria-label={islandLabel} onClick={onIslandClick} onKeyDown={onIslandKey}>
           <div className="tc-island__bg" aria-hidden="true" />
           <div className="tc-compact" ref={compactRef} data-kind={pillKind} aria-hidden={expanded}>
@@ -296,25 +295,16 @@ export function TwoCodeIsland() {
               <div className="tc-pill tc-pill--music">
                 <span className="tc-pill__art" data-empty={!art.url}>{art.url ? <img src={art.url} alt="" /> : <TCIcon name="music" size={20} />}</span>
                 <div className="tc-pill__text">
+                  <span className="tc-pill__song">{media.title.trim()}{media.artist.trim() ? ` · ${media.artist.trim()}` : ""}</span>
                   <div className="tc-pill__lyrics" key={lyricKey} data-has-lyrics={lines.length > 0}>
                     <span className="tc-pill__lyricline" data-role="now">{musicLine1}</span>
                     <span className="tc-pill__lyricline" data-role="next">{musicLine2}</span>
                   </div>
-                  <span className="tc-pill__seek" aria-hidden="true"><i style={{ width: `${progress}%` }} /></span>
                 </div>
                 {focusActive && (
-                  <button type="button" className="tc-pill__timer" data-no-toggle data-running={focus.running} data-done={focus.finished} disabled={timerBusy || focus.finished} aria-label={focus.finished ? "Timer finished" : focus.running ? "Pause timer" : "Resume timer"} title={focus.finished ? "Timer finished" : focus.running ? "Pause timer" : "Resume timer"} onClick={(event) => { event.stopPropagation(); toggleTimer(); }}>
-                    <TCIcon name="timer" size={14} /><span>{focus.finished ? "Done" : focusClock(focus.remaining_secs)}</span>
-                  </button>
+                  <button type="button" className="tc-pill__timer" data-no-toggle data-running={focus.running} data-done={focus.finished} disabled={timerBusy || focus.finished} aria-label={focus.finished ? "Timer finished" : focus.running ? "Pause timer" : "Resume timer"} title={focus.finished ? "Timer finished" : focus.running ? "Pause timer" : "Resume timer"} onClick={(event) => { event.stopPropagation(); toggleTimer(); }}><TCIcon name="timer" size={14} /><span>{focus.finished ? "Done" : focusClock(focus.remaining_secs)}</span></button>
                 )}
-                <div className="tc-mbtns" role="group" aria-label="Playback controls">
-                  <button type="button" className="tc-mbtn" data-no-toggle aria-label="Previous track" title="Previous track" onClick={(event) => { event.stopPropagation(); control("prev"); }}><TCIcon name="prev" size={12} /></button>
-                  <button type="button" className="tc-mbtn tc-mbtn--main" data-no-toggle aria-label={media.playing ? "Pause" : "Play"} title={media.playing ? "Pause" : "Play"} onClick={(event) => { event.stopPropagation(); control("toggle"); }}><TCIcon name={media.playing ? "pause" : "play"} size={13} /></button>
-                  <button type="button" className="tc-mbtn" data-no-toggle aria-label="Next track" title="Next track" onClick={(event) => { event.stopPropagation(); control("next"); }}><TCIcon name="next" size={12} /></button>
-                  <button type="button" className="tc-mbtn tc-mbtn--repeat" data-no-toggle data-on={repeatOn} aria-pressed={repeatOn} aria-label={repeatOn ? "Turn repeat off" : "Repeat track"} title={repeatOn ? "Repeat on — click to turn off" : "Repeat track"} onClick={(event) => { event.stopPropagation(); control("repeat"); }}><TCIcon name="repeat" size={12} /></button>
-                </div>
-                <span className="tc-pill__eyes"><Orb size={26} mood="happy" bare /></span>
-                {pillControls}
+                <span className="tc-pill__eyes"><Orb size={28} mood="happy" bare /></span>
               </div>
             )}
             {compactMode === "pill" && pillKind === "timer" && (
