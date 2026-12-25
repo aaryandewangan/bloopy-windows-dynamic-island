@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { HardwareSample } from "../hooks/useBloop";
 import type { BloopState } from "./TCPanel";
-import { IS_MOCK } from "../services/bridge";
+import { HUD_STATS, IS_MOCK, type HudStat } from "../services/bridge";
 import { Orb } from "./Orb";
 
 type MetricId = "cpu" | "gpu" | "memory" | "fps";
@@ -81,6 +81,22 @@ export function Performance({ b }: { b: BloopState }) {
     `Disk ${Math.round(h.disk_percent)}%`,
     h.fps_low != null ? `1% low ${Math.round(h.fps_low)} fps` : null,
   ].filter(Boolean);
+  const s = b.settings;
+  const profileKey = g.exe.trim().toLowerCase();
+  const savedProfile = profileKey ? s.game_hud_profiles[profileKey] : undefined;
+  const hudIds = g.active && savedProfile ? savedProfile : s.game_hud_stats;
+  const toggleHudStat = (id: HudStat) => {
+    const current = g.active && savedProfile ? savedProfile : s.game_hud_stats;
+    const next = current.includes(id) ? current.filter((value) => value !== id) : [...current, id];
+    if (g.active && profileKey) b.updateSettings({ game_hud_profiles: { ...s.game_hud_profiles, [profileKey]: next } });
+    else b.updateSettings({ game_hud_stats: next });
+  };
+  const resetHudProfile = () => {
+    if (!g.active || !profileKey) return;
+    const next = { ...s.game_hud_profiles };
+    delete next[profileKey];
+    b.updateSettings({ game_hud_profiles: next });
+  };
 
   return (
     <div className="tc-page tc-perf">
@@ -91,6 +107,22 @@ export function Performance({ b }: { b: BloopState }) {
           <p>
             {g.active ? "Game session running" : IS_MOCK ? "Browser preview · sample telemetry" : "Live hardware and frame data"}
           </p>
+        </div>
+        <div className="tc-hudpick" role="group" aria-label="Game HUD stats">
+          <span className="tc-hudpick__label">
+            Game HUD{g.active && <em>{savedProfile ? "this game" : "default"}</em>}
+            {g.active && savedProfile && <button type="button" onClick={resetHudProfile} title="Use the default HUD stats for this game again">Defaults</button>}
+          </span>
+          <div className="tc-hudpick__chips">
+            {HUD_STATS.map((stat) => {
+              const on = hudIds.includes(stat.id);
+              return (
+                <button key={stat.id} type="button" className="tc-hudchip" data-on={on} aria-pressed={on} title={`Show ${stat.label} in the compact game HUD`} onClick={() => toggleHudStat(stat.id)}>
+                  {stat.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

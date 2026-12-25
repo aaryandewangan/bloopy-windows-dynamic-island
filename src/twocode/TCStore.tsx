@@ -10,23 +10,36 @@ function fmtSize(bytes: number) {
 }
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", pdf: "application/pdf", txt: "text/plain", md: "text/markdown", json: "application/json", zip: "application/zip", mp3: "audio/mpeg", mp4: "video/mp4", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 const mimeFor = (file: StoredFile) => MIME[file.kind] ?? "application/octet-stream";
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 export function TCStore() {
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [hover, setHover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice((cur) => (cur === text ? "" : cur)), 2800); };
+  const runBusy = async <T,>(work: () => Promise<T>): Promise<T> => {
+    setBusy(true);
+    const started = performance.now();
+    try { return await work(); }
+    finally {
+      const remain = 420 - (performance.now() - started);
+      if (remain > 0) await wait(remain);
+      setBusy(false);
+    }
+  };
   const refresh = useCallback(async () => {
     try { setFiles(await bridge.storeList()); } catch (error) { setNotice(String(error)); }
   }, []);
   const importPaths = useCallback(async (paths: string[]) => {
     if (!paths.length) return;
-    setBusy(true);
     try {
-      const added = await bridge.storeAddFiles(paths);
-      await refresh();
-      if (added.length) flash(`Stored ${added.length} file${added.length === 1 ? "" : "s"}`);
-    } catch (error) { setNotice(String(error)); } finally { setBusy(false); }
+      await runBusy(async () => {
+        const added = await bridge.storeAddFiles(paths);
+        await refresh();
+        if (added.length) flash(`Stored ${added.length} file${added.length === 1 ? "" : "s"}`);
+      });
+    } catch (error) { setNotice(String(error)); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
@@ -37,17 +50,17 @@ export function TCStore() {
   }, [importPaths]);
   const importBrowser = async (list: File[]) => {
     if (!list.length) return;
-    setBusy(true);
     try {
-      const added = await bridge.storeAddBrowserFiles(list);
-      await refresh();
-      if (added.length) flash(`Stored ${added.length} file${added.length === 1 ? "" : "s"} (preview)`);
-    } catch (error) { setNotice(String(error)); } finally { setBusy(false); }
+      await runBusy(async () => {
+        const added = await bridge.storeAddBrowserFiles(list);
+        await refresh();
+        if (added.length) flash(`Stored ${added.length} file${added.length === 1 ? "" : "s"} (preview)`);
+      });
+    } catch (error) { setNotice(String(error)); }
   };
   const remove = async (file: StoredFile) => {
-    setBusy(true);
-    try { setFiles(await bridge.storeRemove(file.id)); flash(`Removed ${file.name}`); }
-    catch (error) { setNotice(String(error)); } finally { setBusy(false); }
+    try { await runBusy(async () => { setFiles(await bridge.storeRemove(file.id)); flash(`Removed ${file.name}`); }); }
+    catch (error) { setNotice(String(error)); }
   };
   const browserDragStart = (e: DragEvent<HTMLDivElement>, file: StoredFile) => {
     if (!IS_MOCK) return;
@@ -66,6 +79,7 @@ export function TCStore() {
   const onDragLeave = (e: DragEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHover(false); };
   return (
     <div className="tc-store" data-hover={hover} data-busy={busy} onDragEnter={onDragOver} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      <div className="tc-store__copy" aria-hidden="true"><i /></div>
       {files.length === 0 ? (
         <div className="tc-store__empty">
           <span className="tc-store__icon"><TCIcon name="tray" size={38} /></span>

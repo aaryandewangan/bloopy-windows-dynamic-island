@@ -44,6 +44,16 @@ send: <path d="M21 3 3 10.5l7.5 3L14 21Z" />,
 performance: <><path d="M3 13h3.5l2.6-7.5 4.2 13 2.7-8 1.6 2.5H21" /></>,
 stop: <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" stroke="none" />,
 alert: <><path d="M12 3.5 21 19.5H3Z" /><path d="M12 9.5v4.5M12 17h.01" /></>,
+cpu: <><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M9.5 3v4M14.5 3v4M9.5 17v4M14.5 17v4M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4" /></>,
+gpu: <><rect x="3" y="6.5" width="18" height="11" rx="2.5" /><circle cx="9" cy="12" r="2.2" /><path d="M14 10h4M14 14h4M6 17.5V20M18 17.5V20" /></>,
+thermometer: <><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0Z" /><path d="M12 9v7" /><circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none" /></>,
+memory: <><rect x="3.5" y="7" width="17" height="10" rx="2.2" /><path d="M7 10.5v3M10.3 10.5v3M13.7 10.5v3M17 10.5v3M6 17v2.5M18 17v2.5M6 7V4.5M18 7V4.5" /></>,
+hardware: <><rect x="5.5" y="5.5" width="13" height="13" rx="3" /><rect x="9" y="9" width="6" height="6" rx="1.3" /><path d="M9 2.5V5.5M15 2.5V5.5M9 18.5v3M15 18.5v3M2.5 9h3M2.5 15h3M18.5 9h3M18.5 15h3" /></>,
+clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+reset: <path d="M4 11a8 8 0 1 1 2.2 5.6M4 4v7h7" />,
+info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></>,
+lockOpen: <><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8 10.5V8a4 4 0 0 1 7.4-2" /></>,
+micOff: <><path d="M9 9v2.5a3 3 0 0 0 4.6 2.5M15 11V6a3 3 0 0 0-5.6-1.5M5.5 11a6.5 6.5 0 0 0 10.4 5.2M12 17.5V21M8.5 21h7M4 4l16 16" /></>,
 };
 export function TCIcon({ name, size = 22, className = "" }: { name: string; size?: number; className?: string }) {
   return (

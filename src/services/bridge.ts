@@ -281,7 +281,7 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   auto_game_hud: true,
   game_hide_bloop: false,
   game_overlay_pinned: false,
-  game_hud_stats: ["cpu", "gpu", "fps", "temp"],
+  game_hud_stats: ["fps", "temp", "ram", "vram", "clock"],
   game_hud_profiles: {},
   game_overlay_follow_game: true,
   lyrics_offset_ms: 0,
@@ -886,6 +886,12 @@ export const bridge = {
   async mediaControl(action: MediaAction): Promise<void> {
     if (!IS_MOCK) {
       await invoke("media_control", { action });
+      return;
+    }
+    if (action === "repeat") {
+      const next = mockState.media.repeat === "none" ? "track" : "none";
+      mockState.media = { ...mockState.media, repeat: next };
+      mockListeners.media.forEach((listener) => listener({ ...mockState.media }));
       return;
     }
     if (action !== "toggle") return;

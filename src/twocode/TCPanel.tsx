@@ -27,8 +27,8 @@ export const TC_TABS = [
 ] as const;
 export type TCTabId = (typeof TC_TABS)[number]["id"];
 
-export function TCPanel({ b }: { b: BloopState }) {
-  const [tab, setTab] = useState<TCTabId>("home");
+export function TCPanel({ b, startTab = "home" }: { b: BloopState; startTab?: TCTabId }) {
+  const [tab, setTab] = useState<TCTabId>(startTab);
   const now = useNow(1000);
   const close = () => b.toggle();
   return (
@@ -140,6 +140,7 @@ function TCSettings({ b }: { b: BloopState }) {
         <Toggle label="Launch on startup" hint="Start Bloop when Windows signs in" on={s.launch_on_startup} onClick={() => set({ launch_on_startup: !s.launch_on_startup })} />
         <Toggle label="Stay visible" hint="Keep the compact pill on screen" on={s.compact_pinned} onClick={() => set({ compact_pinned: !s.compact_pinned })} />
         <Toggle label="Lock compact pill" hint="Clicks pass through · unlock from the tray icon" on={s.compact_locked} onClick={() => set({ compact_locked: !s.compact_locked })} />
+        <Toggle label="Auto game HUD" hint="Show live stats while a game is running" on={s.auto_game_hud} onClick={() => set({ auto_game_hud: !s.auto_game_hud })} />
         <Toggle label="Eye tracking" hint="Let Bloop follow your pointer" on={s.eye_tracking} onClick={() => set({ eye_tracking: !s.eye_tracking })} />
       </div>
       <h2>Weather</h2>

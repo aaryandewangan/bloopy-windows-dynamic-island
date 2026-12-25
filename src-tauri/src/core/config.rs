@@ -135,7 +135,7 @@ pub const UI_STYLES: &[&str] = &["twocode", "veylit"];
 pub const SURFACE_STYLES: &[&str] = &["glass", "matte", "clear", "midnight", "aurora"];
 /// Stat ids shown in the compact game HUD.
 pub const HUD_STATS: &[&str] = &["cpu", "gpu", "fps", "fps_low", "temp", "ram", "vram", "clock"];
-pub const DEFAULT_HUD_STATS: &[&str] = &["cpu", "gpu", "fps", "temp"];
+pub const DEFAULT_HUD_STATS: &[&str] = &["fps", "temp", "ram", "vram", "clock"];
 pub const MAX_HUD_STATS: usize = HUD_STATS.len();
 /// Per-game HUD profiles saved by executable stem (`pathofexile2` -> stats).
 pub const MAX_GAME_HUD_PROFILES: usize = 48;
@@ -801,7 +801,7 @@ mod tests {
         .unwrap();
         assert_eq!(legacy.surface_style, "glass");
         assert!(legacy.auto_game_hud);
-        assert_eq!(legacy.game_hud_stats, ["cpu", "gpu", "fps", "temp"]);
+        assert_eq!(legacy.game_hud_stats, ["fps", "temp", "ram", "vram", "clock"]);
         assert!(!legacy.compact_locked);
         assert_eq!(legacy.visi, VisiSettings::default());
     }
