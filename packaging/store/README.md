@@ -58,7 +58,7 @@ Store.
 - Requires `makeappx.exe` from the Windows SDK. The script looks on `PATH` and
   in `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere,
   pass `-MakeAppx "C:\path\to\makeappx.exe"`.
-- `-Version 0.2.0.0` is the default. For every later submission, pass a higher
+- `-Version 3.0.0.0` is the default. For every later submission, pass a higher
   version (for example `-Version 0.1.1.0`); the Store rejects a version that is
   not greater than the last published one.
 - The output `out\Bloop_<version>_x64.msix` is unsigned on purpose. Upload it
@@ -89,13 +89,12 @@ Store.
 
 ## Status / what is not verified yet
 
-- `out\Bloop_0.2.0.0_x64.msix` (8,280,081 bytes) has been built locally with
-  the real Windows SDK `makeappx.exe` and the reserved Partner Center identity
-  from `out\staging\AppxManifest.xml` (Name
-  `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
-  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 0.2.0.0). The package is
-  unsigned on purpose and has **not been uploaded or certified** in Partner
-  Center yet; do not call it Store-available until certification passes.
+- `out\Bloop_3.0.0.0_x64.msix` has not been built yet. Run `make-store-msix.ps1`
+  with the real Windows SDK `makeappx.exe` and the reserved Partner Center
+  identity (Name `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
+  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 3.0.0.0) to produce it.
+  The package is unsigned on purpose and must **not be uploaded or described as
+  Store-available** until Partner Center certification passes.
 - The packaged `StartupTask` code path in `src-tauri\src\integrations\startup.rs`
   is written but has only been exercised through its fallback (portable / local
   sparse builds use the per-user `Run` key). Verify it after installing a

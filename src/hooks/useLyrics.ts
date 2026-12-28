@@ -101,20 +101,34 @@ export function useLyrics(media: MediaInfo): LyricsState & { reload: () => void 
  */
 export function usePlaybackPosition(media: MediaInfo): number {
   const [position, setPosition] = useState(media.position_ms);
-  const anchorRef = useRef({ position: media.position_ms, at: performance.now() });
+  const trackKey = `${media.has_session}|${media.title}|${media.artist}|${media.album}`;
+  const anchorRef = useRef({
+    position: media.position_ms,
+    at: performance.now(),
+    playing: media.playing,
+    key: trackKey,
+  });
 
+  // GSMTC reports the timeline roughly once a second and the event lands a
+  // beat later. Re-anchoring on every report snaps the UI backwards by the
+  // transport latency each time, which made lyrics trail the singing. Keep the
+  // local clock running and only hard-reset on a track/play-state change or a
+  // real seek (drift beyond what polling latency can explain).
   useEffect(() => {
-    anchorRef.current = { position: media.position_ms, at: performance.now() };
-    setPosition(media.position_ms);
-  }, [
-    media.position_ms,
-    media.duration_ms,
-    media.playing,
-    media.title,
-    media.artist,
-    media.album,
-    media.has_session,
-  ]);
+    const now = performance.now();
+    const anchor = anchorRef.current;
+    const predicted = anchor.playing ? anchor.position + (now - anchor.at) : anchor.position;
+    const hardReset = anchor.key !== trackKey || anchor.playing !== media.playing;
+    const drift = Math.abs(media.position_ms - predicted);
+    if (hardReset || drift > 1500) {
+      anchorRef.current = { position: media.position_ms, at: now, playing: media.playing, key: trackKey };
+      setPosition(media.position_ms);
+    } else if (!media.playing) {
+      setPosition(media.position_ms);
+    } else {
+      setPosition(Math.max(0, predicted));
+    }
+  }, [media.position_ms, media.duration_ms, media.playing, media.title, media.artist, media.album, media.has_session, trackKey]);
 
   useEffect(() => {
     if (!media.playing) return;
@@ -123,7 +137,8 @@ export function usePlaybackPosition(media: MediaInfo): number {
       let next = anchor.position + (performance.now() - anchor.at);
       if (media.duration_ms > 0) next = Math.min(next, media.duration_ms);
       setPosition(Math.max(0, next));
-    }, 250);
+      // 80ms keeps karaoke letter reveals near per-syllable while staying cheap.
+    }, 80);
     return () => window.clearInterval(id);
   }, [media.playing, media.duration_ms]);
 

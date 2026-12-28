@@ -91,8 +91,17 @@ pub fn set_compact_size(
 /// Moves the island window by a screen-space delta (physical pixels) while
 /// the user drags the move handle. Does not persist yet.
 #[tauri::command]
-pub fn move_island(app: AppHandle, dx: f64, dy: f64) -> Result<(), String> {
+pub fn move_island(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    dx: f64,
+    dy: f64,
+) -> Result<(), String> {
     if !dx.is_finite() || !dy.is_finite() {
+        return Ok(());
+    }
+    // Top Notch is pinned to the top-center of the primary monitor.
+    if state.settings.lock().unwrap().ui_style != "bloop" {
         return Ok(());
     }
     if let Some(window) = app.get_webview_window(ISLAND_LABEL) {
@@ -108,6 +117,10 @@ pub fn finish_island_move(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
+    // Top Notch never persists a drag position; the Rounded anchor is kept.
+    if state.settings.lock().unwrap().ui_style != "bloop" {
+        return Ok(());
+    }
     // While the HUD follows a game, dragging moves the overlay for this game
     // session only; the saved island position stays untouched.
     if island::game_overlay_follow_active(state.inner()) {
@@ -124,6 +137,12 @@ pub fn reset_island_position(
     state: State<'_, Arc<AppState>>,
 ) -> Result<(), String> {
     if island::reset_game_overlay_anchor(&app, state.inner()) {
+        return Ok(());
+    }
+    // Top Notch stays top-center; leave the saved Rounded anchor untouched.
+    if state.settings.lock().unwrap().ui_style != "bloop" {
+        island::set_anchor(None);
+        island::resync(&app);
         return Ok(());
     }
     island::set_anchor(None);

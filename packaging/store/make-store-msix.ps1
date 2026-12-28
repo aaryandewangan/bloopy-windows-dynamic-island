@@ -27,7 +27,7 @@ param(
     # Must match the app name reserved in Partner Center (Package/Properties/DisplayName).
     [string]$DisplayName = "Bloop",
 
-    [string]$Version = "0.2.0.0",
+    [string]$Version = "3.0.0.0",
 
     [string]$ReleaseDir = "",
 

@@ -11,7 +11,7 @@
 //! when Bloop started are recorded silently; only notifications that show up
 //! while Bloop is running reach the behavior engine and the UI.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
@@ -39,6 +39,9 @@ pub struct NotificationEntry {
     pub app: String,
     pub title: String,
     pub body: String,
+    /// PNG data URL of the app icon; empty when Windows did not expose one.
+    #[serde(default)]
+    pub logo: String,
     /// UNIX epoch milliseconds; 0 when Windows did not report a time.
     pub created_at_ms: u64,
     /// UNIX epoch milliseconds until which Bloop hides this notification, or
@@ -81,6 +84,9 @@ pub struct NotificationInfo {
     pub title: String,
     /// Any further lines of the toast, joined with newlines.
     pub body: String,
+    /// PNG data URL of the app icon; empty when Windows did not expose one.
+    #[serde(default)]
+    pub logo: String,
 }
 
 /// Notification access state: `allowed`, `denied`, `unspecified` or `unavailable`.
@@ -209,6 +215,7 @@ fn entry_from_toast(toast: &Toast) -> NotificationEntry {
         app: toast.info.app.clone(),
         title: toast.info.title.clone(),
         body: toast.info.body.clone(),
+        logo: toast.info.logo.clone(),
         created_at_ms: unix_ms.max(0) as u64,
         snoozed_until_ms: 0,
     }
@@ -298,6 +305,7 @@ fn run_windows(app: AppHandle, state: Arc<AppState>, dismiss_rx: Receiver<Dismis
     let mut reported: Option<u8> = None;
     let mut seen: Option<HashSet<(u32, i64)>> = None;
     let mut last_published: Vec<NotificationEntry> = Vec::new();
+    let mut logo_cache: HashMap<String, String> = HashMap::new();
 
     loop {
         let status = listener
@@ -335,7 +343,7 @@ fn run_windows(app: AppHandle, state: Arc<AppState>, dismiss_rx: Receiver<Dismis
             apply_dismiss_requests(&listener, first, &dismiss_rx);
         }
 
-        match read_toasts(&listener) {
+        match read_toasts(&listener, &mut logo_cache) {
             Ok(current) => {
                 if let Some(previous_keys) = &seen {
                     if let Some(newest) = newest_unseen(previous_keys, &current) {
@@ -379,6 +387,7 @@ fn run_windows(app: AppHandle, state: Arc<AppState>, dismiss_rx: Receiver<Dismis
 #[cfg(windows)]
 fn read_toasts(
     listener: &windows::UI::Notifications::Management::UserNotificationListener,
+    logo_cache: &mut HashMap<String, String>,
 ) -> windows::core::Result<Vec<Toast>> {
     use windows::UI::Notifications::NotificationKinds;
 
@@ -399,10 +408,11 @@ fn read_toasts(
             .CreationTime()
             .map(|time| time.UniversalTime)
             .unwrap_or(0);
+        let app_info = notification.AppInfo().ok();
         // `AppUserModelId` holds the real AUMID (e.g. `ai.opencode.desktop` or a
         // path-style Win32 id); `Id` is usually empty on Windows 11.
-        let app_id = match notification.AppInfo() {
-            Ok(app) => {
+        let app_id = match &app_info {
+            Some(app) => {
                 let aumid = app
                     .AppUserModelId()
                     .map(|id| id.to_string_lossy().trim().to_string())
@@ -415,10 +425,28 @@ fn read_toasts(
                     aumid
                 }
             }
-            Err(_) => String::new(),
+            None => String::new(),
         };
-        let Some(info) = read_toast_text(&notification) else {
+        let Some(mut info) = read_toast_text(&notification, app_info.as_ref()) else {
             continue;
+        };
+        let cache_key = if app_id.is_empty() {
+            format!("name:{}", info.app)
+        } else {
+            app_id.clone()
+        };
+        info.logo = match logo_cache.get(&cache_key) {
+            Some(cached) => cached.clone(),
+            None => {
+                let logo = super::app_logo::resolve_logo(app_info.as_ref(), &app_id, &info.app);
+                // Cache misses and empty results too: a missing icon should not
+                // be re-queried every two seconds per toast.
+                if logo_cache.len() >= 128 {
+                    logo_cache.clear();
+                }
+                logo_cache.insert(cache_key, logo.clone());
+                logo
+            }
         };
         toasts.push(Toast {
             id,
@@ -451,12 +479,11 @@ fn friendly_app_id(id: &str) -> String {
 #[cfg(windows)]
 fn read_toast_text(
     notification: &windows::UI::Notifications::UserNotification,
+    app_info: Option<&windows::ApplicationModel::AppInfo>,
 ) -> Option<NotificationInfo> {
     use windows::UI::Notifications::KnownNotificationBindings;
 
-    let app = notification
-        .AppInfo()
-        .ok()
+    let app = app_info
         .and_then(|app_info| {
             let display_name = app_info
                 .DisplayInfo()
@@ -510,7 +537,12 @@ fn read_toast_text(
     let title = lines.next().unwrap_or_default();
     let body = lines.collect::<Vec<_>>().join("\n");
 
-    Some(NotificationInfo { app, title, body })
+    Some(NotificationInfo {
+        app,
+        title,
+        body,
+        logo: String::new(),
+    })
 }
 
 #[cfg(test)]
@@ -526,6 +558,7 @@ mod tests {
                 app: "Some App".into(),
                 title: title.into(),
                 body: String::new(),
+                logo: String::new(),
             },
         }
     }

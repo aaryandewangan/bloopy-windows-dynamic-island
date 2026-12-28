@@ -44,7 +44,7 @@ interface WeatherPanelProps {
   onOpenSettings: () => void;
 }
 
-/** Weather tab: live current conditions and five-day outlook from Open-Meteo. */
+/** Weather tab: live current conditions and seven-day outlook from Open-Meteo. */
 export function WeatherPanel({
   weather,
   settings,
@@ -189,9 +189,9 @@ export function WeatherPanel({
         </div>
       </section>
 
-      <section className="wx-forecast" aria-label="Five day forecast">
+      <section className="wx-forecast" aria-label="Seven day forecast">
         <div className="wx-forecast__head">
-          <span className="eyebrow">Next 5 days</span>
+          <span className="eyebrow">Next 7 days</span>
           <span className="wx-forecast__hilo">
             H {displayTemp(data.highC, unit)} · L {displayTemp(data.lowC, unit)} today
             {sunrise && sunset ? ` · Sunrise ${sunrise} · Sunset ${sunset}` : ""}

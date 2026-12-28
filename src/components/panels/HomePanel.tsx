@@ -89,9 +89,9 @@ export function HomePanel(props: HomePanelProps) {
       : undefined;
   const progress = media.duration_ms > 0 ? Math.min(100, (position / media.duration_ms) * 100) : 0;
   const art = useMediaArt(media);
-  const twoCode = (settings.ui_style ?? "twocode") === "twocode";
+  const bloop = (settings.ui_style ?? "bloop") === "bloop";
 
-  if (twoCode) {
+  if (bloop) {
     const shortDate = `${WEEKDAYS[now.getDay()].slice(0, 3)} ${now.getDate()} ${MONTHS[now.getMonth()].slice(0, 3)}`;
     const statusLine = game.active
       ? `In game · ${game.name}`
@@ -103,44 +103,44 @@ export function HomePanel(props: HomePanelProps) {
             ? "Listening along"
             : "Bloop is here";
     return (
-      <div className="view view--home view--tc-home">
-        <div className="tc-home">
-          <div className="tc-home__left">
-            <div className="tc-clock">{time}</div>
-            <div className="tc-date">{shortDate}</div>
-            <div className="tc-sub">{contextLine(props)}</div>
+      <div className="view view--home view--bloop-home">
+        <div className="bloop-home">
+          <div className="bloop-home__left">
+            <div className="bloop-clock">{time}</div>
+            <div className="bloop-date">{shortDate}</div>
+            <div className="bloop-sub">{contextLine(props)}</div>
             <button
               type="button"
-              className="tc-wx"
+              className="bloop-wx"
               onClick={() => onOpenPage("settings")}
               title="Weather · change city or unit in Settings"
             >
               {w ? (
                 <>
                   <WeatherIcon condition={w.condition} isDay={w.isDay} size={20} />
-                  <span className="tc-wx__temp">{temp}</span>
-                  <span className="tc-wx__meta">
+                  <span className="bloop-wx__temp">{temp}</span>
+                  <span className="bloop-wx__meta">
                     {conditionLabel(w.code)} · {w.place}
                   </span>
                 </>
               ) : weather.status === "error" ? (
                 <>
                   <Icon name="alert" size={15} />
-                  <span className="tc-wx__meta">{weather.error ?? "Weather unavailable"}</span>
+                  <span className="bloop-wx__meta">{weather.error ?? "Weather unavailable"}</span>
                 </>
               ) : (
                 <>
                   <span className="spinner" />
-                  <span className="tc-wx__meta">Loading weather</span>
+                  <span className="bloop-wx__meta">Loading weather</span>
                 </>
               )}
             </button>
           </div>
 
-          <div className="tc-home__center">
+          <div className="bloop-home__center">
             <button
               type="button"
-              className="tc-orb"
+              className="bloop-orb"
               aria-label="Open Bloop"
               title="Bloop"
               onClick={() => onOpenPage("settings")}
@@ -155,46 +155,46 @@ export function HomePanel(props: HomePanelProps) {
             </button>
           </div>
 
-          <div className="tc-home__right">
+          <div className="bloop-home__right">
             {media.has_session && media.title ? (
-              <button type="button" className="tc-now" onClick={() => onOpenPage("media")}>
-                <span className="tc-now__title">{media.title}</span>
-                <span className="tc-now__artist">{media.artist || "Unknown artist"}</span>
-                <span className="tc-now__bar">
-                  <span className="tc-eq" data-playing={media.playing} aria-hidden="true">
+              <button type="button" className="bloop-now" onClick={() => onOpenPage("media")}>
+                <span className="bloop-now__title">{media.title}</span>
+                <span className="bloop-now__artist">{media.artist || "Unknown artist"}</span>
+                <span className="bloop-now__bar">
+                  <span className="bloop-eq" data-playing={media.playing} aria-hidden="true">
                     <i />
                     <i />
                     <i />
                     <i />
                   </span>
-                  <span className="tc-progress">
+                  <span className="bloop-progress">
                     <span style={{ width: `${progress}%` }} />
                   </span>
                 </span>
               </button>
             ) : (
-              <div className="tc-now tc-now--empty">
-                <span className="tc-now__title">Nothing playing</span>
-                <span className="tc-now__artist">Start a track anywhere</span>
-                <span className="tc-now__bar">
-                  <span className="tc-eq" aria-hidden="true">
+              <div className="bloop-now bloop-now--empty">
+                <span className="bloop-now__title">Nothing playing</span>
+                <span className="bloop-now__artist">Start a track anywhere</span>
+                <span className="bloop-now__bar">
+                  <span className="bloop-eq" aria-hidden="true">
                     <i />
                     <i />
                     <i />
                     <i />
                   </span>
-                  <span className="tc-progress">
+                  <span className="bloop-progress">
                     <span style={{ width: "0%" }} />
                   </span>
                 </span>
               </div>
             )}
-            <div className="tc-status">
+            <div className="bloop-status">
               <Icon name="sparkles" size={16} />
               <span>{statusLine}</span>
             </div>
             {activeLine && media.playing && (
-              <p className="tc-home__lyric">“{activeLine.text}”</p>
+              <p className="bloop-home__lyric">“{activeLine.text}”</p>
             )}
           </div>
         </div>

@@ -26,6 +26,7 @@ import {
   type NotificationInfo,
 } from "../services/bridge";
 import { useWeather } from "./useWeather";
+import { useCalendarReminders } from "./useCalendarReminders";
 
 const FALLBACK_COMMAND: AnimationCommand = {
   state: "idle",
@@ -53,9 +54,17 @@ const DEFAULT_NOTIFICATION: NotificationInfo = {
   app: "",
   title: "",
   body: "",
+  logo: "",
 };
 
 const DEFAULT_NOTIFICATIONS: NotificationEntry[] = [];
+
+/** A notification that just arrived live; `seq` bumps once per arrival event. */
+export interface NotificationPing {
+  seq: number;
+  info: NotificationInfo;
+  receivedAt: number;
+}
 
 const DEFAULT_BATTERY: BatteryInfo = {
   percent: null,
@@ -114,27 +123,72 @@ export function useBloop() {
   const [media, setMedia] = useState<MediaInfo>(DEFAULT_MEDIA);
   const [notification, setNotification] = useState<NotificationInfo>(DEFAULT_NOTIFICATION);
   const [notifications, setNotifications] = useState<NotificationEntry[]>(DEFAULT_NOTIFICATIONS);
+  // Only live arrival events write this, never the initial snapshot, so the
+  // in-panel toast announces new notifications without replaying old ones.
+  const [notificationPing, setNotificationPing] = useState<NotificationPing | null>(null);
   const [battery, setBattery] = useState<BatteryInfo>(DEFAULT_BATTERY);
   const [hardware, setHardware] = useState<HardwareInfo>(DEFAULT_HARDWARE);
   const [hardwareHistory, setHardwareHistory] = useState<HardwareSample[]>([]);
   const [game, setGame] = useState<GameInfo>(DEFAULT_GAME);
   const [devices, setDevices] = useState<DeviceInfo>(DEFAULT_DEVICES);
-  const [eye, setEye] = useState<EyeVector>(DEFAULT_EYE);
+  // The eye vector arrives at display cadence. Keeping it in a ref and telling
+  // subscribers directly avoids re-rendering the whole island per sample; Orb
+  // smooths the stream on its own rAF loop.
+  const eyeRef = useRef<EyeVector>(DEFAULT_EYE);
+  const eyeListenersRef = useRef<Set<(eye: EyeVector) => void>>(new Set());
+  const publishEye = useCallback((next: EyeVector) => {
+    eyeRef.current = next;
+    eyeListenersRef.current.forEach((listener) => listener(next));
+  }, []);
+  const subscribeEye = useCallback((listener: (eye: EyeVector) => void) => {
+    eyeListenersRef.current.add(listener);
+    listener(eyeRef.current);
+    return () => {
+      eyeListenersRef.current.delete(listener);
+    };
+  }, []);
   const [focus, setFocus] = useState<FocusInfo>(DEFAULT_FOCUS);
   const [bluetooth, setBluetooth] = useState<BluetoothBattery[]>([]);
   const [network, setNetwork] = useState<NetworkInfo>(DEFAULT_NETWORK);
   const [settings, setSettings] = useState<BloopSettings>(DEFAULT_SETTINGS);
   const [expanded, setExpandedState] = useState(false);
+  // Increments when the expanded panel collapses because the window lost focus,
+  // so the island can land on the stage-1 pill instead of the eyes-only mini.
+  const [focusLossTick, setFocusLossTick] = useState(0);
   const [ready, setReady] = useState(false);
 
   const expandedRef = useRef(false);
+  const expandedTouchedRef = useRef(false);
+  /** Set by panels that need focus elsewhere (Store file drags) without collapsing. */
+  const blurHoldRef = useRef(false);
   const lastHoverRef = useRef(0);
+  const notificationSeqRef = useRef(0);
   const focusDeadlineRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   const settingsSeq = useRef(0);
   const gameRef = useRef(game);
   gameRef.current = game;
   const weather = useWeather(settings);
+  const { reminder: calendarReminder, dismissReminder: dismissCalendarReminder } = useCalendarReminders(settings);
+
+  /** Mirrors an expand/collapse decision to the Rust window tween. */
+  const applyExpanded = useCallback((next: boolean) => {
+    if (expandedRef.current === next) return;
+    expandedTouchedRef.current = true;
+    expandedRef.current = next;
+    setExpandedState(next);
+    void bridge.setExpanded(next).catch((error) => {
+      console.error("Bloop: could not resize the island", error);
+    });
+  }, []);
+
+  /** Click on the pill: bounce, and toggle between compact and expanded. */
+  const toggle = useCallback(() => {
+    applyExpanded(!expandedRef.current);
+    void bridge.interaction("clicked").catch((error) => {
+      console.error("Bloop: interaction failed", error);
+    });
+  }, [applyExpanded]);
 
   // Initial sync: subscribe first so no event is missed, then ask for a
   // snapshot. A field that already received a live event is not overwritten by
@@ -157,6 +211,7 @@ export function useBloop() {
       focus: false,
       bluetooth: false,
       network: false,
+      settings: false,
     };
 
     const start = async () => {
@@ -175,6 +230,7 @@ export function useBloop() {
           offBluetooth,
           offNetwork,
           offSettings,
+          offHotkey,
         ] = await Promise.all([
           bridge.onCommand((next) => {
             live.command = true;
@@ -186,7 +242,10 @@ export function useBloop() {
           }),
           bridge.onNotification((next) => {
             live.notification = true;
-            if (!disposed) setNotification(next);
+            if (disposed) return;
+            setNotification(next);
+            const seq = ++notificationSeqRef.current;
+            setNotificationPing({ seq, info: next, receivedAt: Date.now() });
           }),
           bridge.onNotifications((next) => {
             live.notifications = true;
@@ -217,7 +276,7 @@ export function useBloop() {
           }),
           bridge.onEye((next) => {
             live.eye = true;
-            if (!disposed) setEye(next);
+            if (!disposed) publishEye(next);
           }),
           bridge.onFocus((next) => {
             live.focus = true;
@@ -233,8 +292,14 @@ export function useBloop() {
             if (!disposed) setNetwork(next);
           }),
           bridge.onSettings((next) => {
+            live.settings = true;
             settingsRef.current = next;
             if (!disposed) setSettings(next);
+          }),
+          bridge.onHotkey(() => {
+            // The global hotkey summons Bloop from any app: same toggle as a
+            // click, even while the compact pill is locked click-through.
+            if (!disposed) toggle();
           }),
         ]);
         unsubscribers.push(
@@ -251,6 +316,7 @@ export function useBloop() {
           offBluetooth,
           offNetwork,
           offSettings,
+          offHotkey,
         );
         if (disposed) return;
 
@@ -297,7 +363,7 @@ export function useBloop() {
         }
         if (!live.game) setGame(snapshot.game);
         if (!live.devices) setDevices(snapshot.devices);
-        if (!live.eye) setEye(snapshot.eye);
+        if (!live.eye) publishEye(snapshot.eye);
         if (!live.focus) {
           setFocus(snapshot.focus);
           focusDeadlineRef.current = snapshot.focus.running
@@ -306,8 +372,15 @@ export function useBloop() {
         }
         if (!live.bluetooth) setBluetooth(snapshot.bluetooth);
         if (!live.network) setNetwork(snapshot.network);
-        settingsRef.current = snapshot.settings;
-        setSettings(snapshot.settings);
+        // An edit made before the snapshot landed is newer than the snapshot.
+        if (!live.settings && settingsSeq.current === 0) {
+          settingsRef.current = snapshot.settings;
+          setSettings(snapshot.settings);
+        }
+        if (!expandedTouchedRef.current) {
+          expandedRef.current = snapshot.expanded;
+          setExpandedState(snapshot.expanded);
+        }
         setReady(true);
       } catch (error) {
         console.error("Bloop: could not connect to the backend", error);
@@ -325,8 +398,8 @@ export function useBloop() {
   // Turning eye tracking off centers the pupils immediately instead of
   // waiting for the watcher's next reset event.
   useEffect(() => {
-    if (!settings.eye_tracking) setEye(DEFAULT_EYE);
-  }, [settings.eye_tracking]);
+    if (!settings.eye_tracking) publishEye(DEFAULT_EYE);
+  }, [settings.eye_tracking, publishEye]);
 
   // Browser preview has no Rust cursor watcher, so mimic it with pointer moves
   // relative to the previewed window. In Tauri the backend owns the eye vector.
@@ -337,29 +410,11 @@ export function useBloop() {
       const centerY = window.innerHeight / 2;
       const x = Math.max(-1, Math.min(1, (event.clientX - centerX) / Math.max(1, centerX)));
       const y = Math.max(-1, Math.min(1, (event.clientY - centerY) / Math.max(1, centerY)));
-      setEye({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
+      publishEye({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 });
     };
     window.addEventListener("pointermove", onMove);
     return () => window.removeEventListener("pointermove", onMove);
-  }, [settings.eye_tracking]);
-
-  /** Mirrors an expand/collapse decision to the Rust window tween. */
-  const applyExpanded = useCallback((next: boolean) => {
-    if (expandedRef.current === next) return;
-    expandedRef.current = next;
-    setExpandedState(next);
-    void bridge.setExpanded(next).catch((error) => {
-      console.error("Bloop: could not resize the island", error);
-    });
-  }, []);
-
-  /** Click on the pill: bounce, and toggle between compact and expanded. */
-  const toggle = useCallback(() => {
-    applyExpanded(!expandedRef.current);
-    void bridge.interaction("clicked").catch((error) => {
-      console.error("Bloop: interaction failed", error);
-    });
-  }, [applyExpanded]);
+  }, [settings.eye_tracking, publishEye]);
 
   /** Hovering the compact pill earns a curious little peek. */
   const hover = useCallback(() => {
@@ -427,43 +482,61 @@ export function useBloop() {
       .catch((error) => console.error("Bloop: could not restore notification", error));
   }, []);
 
-  /** Optimistically applies a settings patch, rolling back if saving fails. */
-  const updateSettings = useCallback((patch: Partial<BloopSettings>) => {
+  /** Optimistically applies a settings patch, rolling back if saving fails.
+   * Resolves with the backend's verdict so callers that need to surface a
+   * rejection (a taken hotkey) can; fire-and-forget callers ignore it. */
+  const updateSettings = useCallback((patch: Partial<BloopSettings>): Promise<{ ok: boolean; error?: string }> => {
     const seq = ++settingsSeq.current;
     const previous = settingsRef.current;
     const optimistic = { ...previous, ...patch };
     settingsRef.current = optimistic;
     setSettings(optimistic);
 
-    void bridge
+    return bridge
       .updateSettings(optimistic)
       .then((saved) => {
         // Rapid edits (sliders) can finish out of order; only the newest reply wins.
-        if (seq !== settingsSeq.current) return;
-        settingsRef.current = saved;
-        setSettings(saved);
+        if (seq === settingsSeq.current) {
+          settingsRef.current = saved;
+          setSettings(saved);
+        }
+        return { ok: true };
       })
       .catch((error) => {
-        if (seq !== settingsSeq.current) return;
-        console.error("Bloop: could not save settings", error);
-        settingsRef.current = previous;
-        setSettings(previous);
+        if (seq === settingsSeq.current) {
+          console.error("Bloop: could not save settings", error);
+          settingsRef.current = previous;
+          setSettings(previous);
+        }
+        const message = typeof error === "string" ? error : error instanceof Error ? error.message : "Could not save settings.";
+        return { ok: false, error: message };
       });
   }, []);
 
+  const setBlurHold = useCallback((hold: boolean) => {
+    blurHoldRef.current = hold;
+  }, []);
+
   // Clicking outside the island moves focus away from the window; Escape also
-  // collapses. Both are ignored while compact.
+  // collapses. Store disables blur-collapse while a file is dragged in from
+  // Explorer, otherwise the panel unmounts before the native drop arrives.
+  // Escape and the close button always collapse.
   useEffect(() => {
     const collapse = () => {
       if (expandedRef.current) applyExpanded(false);
     };
+    const collapseOnBlur = () => {
+      if (blurHoldRef.current || !expandedRef.current) return;
+      applyExpanded(false);
+      setFocusLossTick((tick) => tick + 1);
+    };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") collapse();
     };
-    window.addEventListener("blur", collapse);
+    window.addEventListener("blur", collapseOnBlur);
     window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener("blur", collapse);
+      window.removeEventListener("blur", collapseOnBlur);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [applyExpanded]);
@@ -484,6 +557,7 @@ export function useBloop() {
             ...prev,
             remaining_secs: 0,
             running: false,
+            paused: false,
             finished: true,
             completed: prev.completed + (prev.kind === "focus" ? 1 : 0),
           };
@@ -516,21 +590,27 @@ export function useBloop() {
     media,
     notification,
     notifications,
+    notificationPing,
     battery,
     hardware,
     hardwareHistory,
     game,
     devices,
-    eye,
+    eye: eyeRef.current,
+    subscribeEye,
     focus,
     bluetooth,
     network,
     settings,
     weather,
+    calendarReminder,
+    dismissCalendarReminder,
     expanded,
+    focusLossTick,
     ready,
     toggle,
     hover,
+    setBlurHold,
     control,
     setMicMuted,
     dismissNotification,

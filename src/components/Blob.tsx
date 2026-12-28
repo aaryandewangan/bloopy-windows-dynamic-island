@@ -10,7 +10,7 @@ interface BlobProps {
   emotion?: unknown;
 }
 
-/** Bloop's orb face: black circle with two white pill eyes (TwoCode-style). */
+/** Bloop's orb face: black circle with two white pill eyes (Bloop-style). */
 export function Blob({ size = "compact", mood = "idle" }: BlobProps) {
   const m = (mood || "idle").toLowerCase();
   const happy = /happy|delight|cheer|warm/.test(m);

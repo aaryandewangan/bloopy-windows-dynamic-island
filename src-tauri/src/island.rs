@@ -148,12 +148,25 @@ pub fn setup(app: &tauri::AppHandle) -> tauri::Result<()> {
         .get_webview_window(LABEL)
         .expect("the \"island\" window is declared in tauri.conf.json");
 
-    {
+    let compact = {
         let state = app.state::<Arc<AppState>>();
-        set_anchor(anchor_from_settings(&state.settings.lock().unwrap()));
-    }
+        let (anchor, compact) = {
+            let settings = state.settings.lock().unwrap();
+            (
+                anchor_from_settings(&settings),
+                if settings.ui_style == "bloop" {
+                    CompactSize::ROUNDED_MINI
+                } else {
+                    CompactSize::MINI
+                },
+            )
+        };
+        set_anchor(anchor);
+        state.set_compact_size(compact);
+        compact
+    };
 
-    place(&window, IslandMode::Compact, CompactSize::MINI)?;
+    place(&window, IslandMode::Compact, compact)?;
 
     #[cfg(windows)]
     {
@@ -287,8 +300,12 @@ pub fn resize_compact(window: &WebviewWindow, compact: CompactSize) -> tauri::Re
     transition_to(window, IslandMode::Compact, compact)
 }
 
-/// Reads a saved custom anchor from settings.
+/// Reads a saved custom anchor from settings. Top Notch is pinned to the
+/// top-center of the primary monitor, so only the Rounded look drags.
 pub fn anchor_from_settings(settings: &crate::core::config::BloopSettings) -> Option<IslandAnchor> {
+    if settings.ui_style != "bloop" {
+        return None;
+    }
     match (settings.island_anchor_x, settings.island_anchor_y) {
         (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Some(IslandAnchor { x, y }),
         _ => None,

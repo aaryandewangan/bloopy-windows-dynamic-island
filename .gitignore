@@ -6,6 +6,7 @@ dist
 dist-ssr
 release
 packaging/store/out
+.impeccable
 
 # Logs
 logs

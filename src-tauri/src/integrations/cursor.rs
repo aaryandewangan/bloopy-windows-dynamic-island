@@ -1,7 +1,7 @@
 //! Global cursor tracking for Bloop's eyes.
 //!
-//! Polls `GetCursorPos` (which works even when Bloop is not focused) roughly
-//! fourteen times a second and emits:
+//! Polls `GetCursorPos` (which works even when Bloop is not focused) at display
+//! cadence and emits:
 //!
 //! * `px` / `py`: the cursor's position in CSS pixels relative to the island
 //!   window's client area. This is what drives the visi character's gaze, so
@@ -26,8 +26,12 @@ use crate::core::state::AppState;
 /// Event name carrying an [`EyeVector`] to the frontend.
 pub const EYE_EVENT: &str = "bloop://eye";
 
-const POLL_INTERVAL: Duration = Duration::from_millis(70);
-const MIN_CHANGE: f32 = 0.004;
+/// ~8 ms keeps the sample rate at or above 60 Hz on Windows' 15.6 ms timer.
+/// The frontend interpolates between samples on its own rAF loop, so this is
+/// the target feed rather than the painted output.
+const POLL_INTERVAL: Duration = Duration::from_millis(8);
+const MIN_CHANGE: f32 = 0.0005;
+const MIN_CHANGE_PX: f32 = 0.05;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 pub struct EyeVector {
@@ -65,7 +69,7 @@ impl EyeVector {
         }
         match (self.px, other.px, self.py, other.py) {
             (Some(ax), Some(bx), Some(ay), Some(by)) => {
-                (ax - bx).abs() > 0.5 || (ay - by).abs() > 0.5
+                (ax - bx).abs() > MIN_CHANGE_PX || (ay - by).abs() > MIN_CHANGE_PX
             }
             (None, None, None, None) => false,
             _ => true,
@@ -175,7 +179,7 @@ mod tests {
     #[test]
     fn tiny_jitter_below_threshold_is_ignored() {
         let a = EyeVector { x: 0.5, y: 0.5, ..Default::default() };
-        let b = EyeVector { x: 0.502, y: 0.5, ..Default::default() };
+        let b = EyeVector { x: 0.5002, y: 0.5, ..Default::default() };
         let c = EyeVector { x: 0.52, y: 0.5, ..Default::default() };
         assert!(!b.differs_from(a));
         assert!(c.differs_from(a));
@@ -184,7 +188,7 @@ mod tests {
     #[test]
     fn viewport_position_changes_are_reported() {
         let a = EyeVector { x: 0.5, y: 0.5, px: Some(10.0), py: Some(20.0) };
-        let same = EyeVector { x: 0.5, y: 0.5, px: Some(10.2), py: Some(20.0) };
+        let same = EyeVector { x: 0.5, y: 0.5, px: Some(10.02), py: Some(20.0) };
         let moved = EyeVector { x: 0.5, y: 0.5, px: Some(14.0), py: Some(20.0) };
         assert!(!same.differs_from(a));
         assert!(moved.differs_from(a));

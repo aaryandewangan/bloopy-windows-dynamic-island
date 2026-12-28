@@ -5,6 +5,7 @@
 //! and translates system changes into
 //! [`crate::core::events::ActivityEvent`]s for the behavior engine.
 
+pub mod app_logo;
 pub mod audio;
 pub mod battery;
 pub mod bluetooth;

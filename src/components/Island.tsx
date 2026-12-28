@@ -30,7 +30,7 @@ import "../styles/island.css";
 import "../styles/panels.css";
 import "../styles/pages.css";
 import "../styles/veylit.css";
-import "../styles/twocode.css";
+import "../styles/bloop.css";
 
 /** Compact pill metrics mirror src-tauri/src/core/config.rs. */
 const MINI_PILL_WIDTH = 52;
@@ -412,7 +412,7 @@ export function Island() {
     <div
       className="island-stage"
       data-style={settings.surface_style}
-      data-ui-style={settings.ui_style ?? "twocode"}
+      data-ui-style={settings.ui_style ?? "bloop"}
       data-custom-island={settings.island_color ? "true" : undefined}
       data-moving={moving || undefined}
       style={

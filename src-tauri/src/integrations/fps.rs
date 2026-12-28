@@ -432,6 +432,10 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
         let mut last_fps: Option<f64> = None;
         let mut last_fps_low: Option<f64> = None;
         let mut last_error: Option<String> = None;
+        // The logon task is the only thing that starts the elevated helper.
+        // If the helper stops (a rebuild, a crash, a killed task), FPS stays
+        // blank until the next logon unless Bloop restarts the task itself.
+        let mut last_restart = Instant::now() - Duration::from_secs(30);
         loop {
             let (active, exe) = {
                 let game = state.game.lock().unwrap();
@@ -444,6 +448,22 @@ pub fn spawn_watcher(app: AppHandle, state: Arc<AppState>) {
                 last_emit = Instant::now() - Duration::from_secs(5);
             }
             let status = read_status();
+            let helper_fresh = status
+                .as_ref()
+                .is_some_and(|s| now_ms().saturating_sub(s.updated_ms) < 4000);
+            if !helper_fresh && last_restart.elapsed() >= Duration::from_secs(20) {
+                last_restart = Instant::now();
+                let installed = helper_installed();
+                if installed && !task_is_stale(installed) {
+                    let _ = Command::new("schtasks")
+                        .args(["/Run", "/TN", TASK_NAME])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .creation_flags(0x0800_0000)
+                        .status();
+                }
+            }
             let matching = status.as_ref().filter(|s| {
                 s.process.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(&request))
             });

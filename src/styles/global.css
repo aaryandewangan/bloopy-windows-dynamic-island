@@ -15,8 +15,8 @@ html.is-mock body {
     linear-gradient(155deg, #262254 0%, #1a1840 55%, #2f1f48 100%);
 }
 html.is-mock #root { width: auto; height: auto; }
-html.is-mock .tc-stage { width: calc(var(--tc-pill-w, 330px) + 20px); height: calc(var(--tc-pill-h, 66px) + 10px); transition: width .34s cubic-bezier(.2,.9,.25,1), height .34s cubic-bezier(.2,.9,.25,1); }
-html.is-mock .tc-stage:has(.tc-island[data-expanded="true"]) { width: 1000px; height: 510px; }
+html.is-mock .bloop-stage { width: calc(var(--bloop-pill-w, 330px) + 20px); height: calc(var(--bloop-pill-h, 46px) + 10px); transition: width .34s cubic-bezier(.2,.9,.25,1), height .34s cubic-bezier(.2,.9,.25,1); }
+html.is-mock .bloop-stage:has(.bloop-island[data-expanded="true"]) { width: 780px; height: 430px; }
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.26); border-radius: 999px; }
 ::-webkit-scrollbar-track { background: transparent; }

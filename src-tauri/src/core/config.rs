@@ -10,20 +10,26 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::Manager;
 
+use super::ics_url::normalize_ics_url;
+
 /// Labels of the island window declared in `tauri.conf.json`.
 pub const ISLAND_LABEL: &str = "island";
 
 /// Default (hovered/expanded-content) compact pill width.
 pub const COMPACT_PILL_WIDTH: f64 = 330.0;
-/// The "mini" compact pill is just Bloop: 36px character with 8px side padding.
-/// Its height matches the character exactly so it can sit flush with the top
-/// edge of the screen.
-pub const COMPACT_MINI_WIDTH: f64 = 144.0;
-pub const COMPACT_MINI_HEIGHT: f64 = 56.0;
+/// The "mini" compact pill for Top Notch is the eyes-only strip. Mirrored in
+/// `src/bloop/BloopIsland.tsx` as `MINI_WIDTH/HEIGHT`.
+pub const COMPACT_MINI_WIDTH: f64 = 128.0;
+pub const COMPACT_MINI_HEIGHT: f64 = 32.0;
+/// The Rounded look rests as a low eyes-only strip. Mirrored in
+/// `src/bloop/BloopIsland.tsx` as `ROUNDED_MINI_WIDTH/HEIGHT`.
+pub const COMPACT_ROUNDED_MINI_WIDTH: f64 = 128.0;
+pub const COMPACT_ROUNDED_MINI_HEIGHT: f64 = 22.0;
 /// The compact pill stretches with its content; these are its logical bounds.
-pub const COMPACT_MIN_PILL_WIDTH: f64 = COMPACT_MINI_WIDTH;
+/// The floor is the smaller (Rounded) mini so the window can shrink to it.
+pub const COMPACT_MIN_PILL_WIDTH: f64 = COMPACT_ROUNDED_MINI_WIDTH;
 pub const COMPACT_MAX_PILL_WIDTH: f64 = 620.0;
-pub const COMPACT_PILL_HEIGHT: f64 = 66.0;
+pub const COMPACT_PILL_HEIGHT: f64 = 46.0;
 
 /// Clamps a requested compact pill width (NaN falls back to the minimum).
 pub fn clamp_compact_pill_width(width: f64) -> f64 {
@@ -38,7 +44,7 @@ pub fn clamp_compact_pill_height(height: f64) -> f64 {
     if !height.is_finite() {
         return COMPACT_PILL_HEIGHT;
     }
-    height.clamp(COMPACT_MINI_HEIGHT, COMPACT_PILL_HEIGHT)
+    height.clamp(COMPACT_ROUNDED_MINI_HEIGHT, COMPACT_PILL_HEIGHT)
 }
 
 /// Visible logical size of the compact pill (width, height). The frontend
@@ -51,10 +57,15 @@ pub struct CompactSize {
 }
 
 impl CompactSize {
-    /// Just Bloop: the resting minimized state.
+    /// Just Bloop: the resting minimized state for the Top Notch look.
     pub const MINI: Self = Self {
         width: COMPACT_MINI_WIDTH,
         height: COMPACT_MINI_HEIGHT,
+    };
+    /// Rounded look resting state: a tiny eyes-only pill.
+    pub const ROUNDED_MINI: Self = Self {
+        width: COMPACT_ROUNDED_MINI_WIDTH,
+        height: COMPACT_ROUNDED_MINI_HEIGHT,
     };
     /// The standard full-width compact pill.
     pub const DEFAULT: Self = Self {
@@ -78,8 +89,8 @@ impl CompactSize {
         )
     }
 }
-pub const EXPANDED_PILL_WIDTH: f64 = 980.0;
-pub const EXPANDED_PILL_HEIGHT: f64 = 500.0;
+pub const EXPANDED_PILL_WIDTH: f64 = 760.0;
+pub const EXPANDED_PILL_HEIGHT: f64 = 420.0;
 
 /// Transparent margin on the left, right and bottom of the pill so shadows have
 /// room to render. The top edge has no padding: the island hangs flush from
@@ -128,9 +139,9 @@ impl IslandMode {
 pub const DEFAULT_ACCENT: &str = "#B9F5D8";
 pub const DEFAULT_WEATHER_UNIT: &str = "celsius";
 pub const DEFAULT_SURFACE_STYLE: &str = "glass";
-/// Interface shell: `twocode` (default) or `veylit`.
-pub const DEFAULT_UI_STYLE: &str = "twocode";
-pub const UI_STYLES: &[&str] = &["twocode", "veylit"];
+/// Interface shell: `veylit` (default) or `bloop`.
+pub const DEFAULT_UI_STYLE: &str = "veylit";
+pub const UI_STYLES: &[&str] = &["veylit", "bloop"];
 /// Surface materials users can choose for the island.
 pub const SURFACE_STYLES: &[&str] = &["glass", "matte", "clear", "midnight", "aurora"];
 /// Stat ids shown in the compact game HUD.
@@ -144,6 +155,46 @@ pub const MAX_PROFILE_KEY_CHARS: usize = 64;
 pub const MAX_LYRICS_OFFSET_MS: i32 = 10_000;
 pub const MAX_CALENDAR_NOTES: usize = 300;
 pub const MAX_NOTE_CHARS: usize = 160;
+/// Focus-finish sounds: synthesized choices plus an imported custom file.
+pub const FOCUS_SOUND_CHOICES: &[&str] = &["chime", "bell", "warm", "digital", "custom"];
+pub const DEFAULT_FOCUS_SOUND_CHOICE: &str = "chime";
+/// File extensions accepted for a custom focus sound, mirrored on the frontend.
+pub const FOCUS_SOUND_EXTENSIONS: &[&str] = &["mp3", "wav", "m4a", "ogg", "flac"];
+/// Imported custom sound cap; the frontend rejects larger picks before upload.
+pub const FOCUS_SOUND_MAX_BYTES: usize = 8 * 1024 * 1024;
+pub const FOCUS_SOUND_NAME_MAX_CHARS: usize = 80;
+
+/// Lowercase extension of a picked sound path when it is one of
+/// [`FOCUS_SOUND_EXTENSIONS`]; `None` for anything else.
+pub fn focus_sound_extension(file_name: &str) -> Option<String> {
+    let base = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let (_, ext) = base.rsplit_once('.')?;
+    let ext = ext.trim().to_ascii_lowercase();
+    if ext == "mpeg" {
+        return Some("mp3".to_string());
+    }
+    FOCUS_SOUND_EXTENSIONS.contains(&ext.as_str()).then_some(ext)
+}
+
+/// Only names produced by the importer (`custom.<ext>`) are ever read back
+/// from the focus-sounds directory, so a settings value can never point
+/// outside it.
+pub fn is_valid_focus_sound_file(file: &str) -> bool {
+    let Some(ext) = file.strip_prefix("custom.") else {
+        return false;
+    };
+    !ext.contains('.') && FOCUS_SOUND_EXTENSIONS.contains(&ext)
+}
+
+pub fn focus_sound_mime(file: &str) -> &'static str {
+    match file.rsplit_once('.').map(|(_, ext)| ext) {
+        Some("wav") => "audio/wav",
+        Some("m4a") => "audio/mp4",
+        Some("ogg") => "audio/ogg",
+        Some("flac") => "audio/flac",
+        _ => "audio/mpeg",
+    }
+}
 
 /// A small locally stored calendar note (`YYYY-MM-DD` + text).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,24 +368,38 @@ pub struct BloopSettings {
     /// Keep the full compact pill visible instead of shrinking back to the
     /// mini Bloop-only state ("Stay visible" button on the pill).
     pub compact_pinned: bool,
+    /// Pin the expanded Music view: losing window focus no longer collapses
+    /// the panel while the song view is on screen.
+    pub music_pinned: bool,
     /// Empty means "detect my city from my IP"; otherwise a city name.
     pub weather_location: String,
     /// `celsius` or `fahrenheit`.
     pub weather_unit: String,
     /// Local calendar notes, stored on this PC only.
     pub calendar_notes: Vec<CalendarNote>,
-    /// Google Calendar secret iCal address; empty when not connected.
-    pub google_calendar_url: String,
+    /// Private ICS subscription link (Google Calendar "Secret address in iCal
+    /// format", Outlook.com published calendar, ...). Empty means no calendar
+    /// is connected. Stored locally and only ever fetched by the backend.
+    pub calendar_ics_url: String,
+    /// Raise an in-island reminder before calendar events start.
+    pub calendar_reminders_enabled: bool,
+    /// Minutes before an event starts that the reminder appears (1-120).
+    pub calendar_reminder_minutes: u32,
     /// Surface material: `glass`, `matte`, `clear`, `midnight` or `aurora`.
     pub surface_style: String,
-    /// Interface shell: `twocode` (default) or `veylit`.
+    /// Interface shell: `bloop` (default) or `veylit`.
     pub ui_style: String,
     /// Opacity of the island's background surface, 0.35 to 1.0.
     pub island_opacity: f32,
+    /// Glass surface fill: 0.0 (transparent) to 1.0 (translucent).
+    pub glass_translucency: f32,
     /// Custom hex colour for buttons and controls; empty uses `accent`.
     pub button_color: String,
     /// Custom hex colour for the island surface; empty uses `surface_style`.
     pub island_color: String,
+    /// Global summon chord, canonical spelling (e.g. `Ctrl+Alt+Space`).
+    /// Validated by `core::hotkey`; invalid values fall back to the default.
+    pub hotkey: String,
     /// Physical x coordinate (px) of the point the island stays centered on.
     /// `None` anchors to the horizontal center of the primary monitor.
     pub island_anchor_x: Option<f64>,
@@ -366,8 +431,14 @@ pub struct BloopSettings {
     pub short_break_minutes: u32,
     /// Long break length in minutes.
     pub long_break_minutes: u32,
-    /// Play a soft chime when a timer phase finishes.
+    /// Play a sound when a timer phase finishes.
     pub focus_sound: bool,
+    /// Which finish sound to play: a synthesized id or `custom`.
+    pub focus_sound_choice: String,
+    /// Imported file name under `<app data>/focus-sounds`, empty when none.
+    pub focus_sound_custom_file: String,
+    /// Original display name of the imported custom sound.
+    pub focus_sound_custom_name: String,
 }
 
 impl Default for BloopSettings {
@@ -383,15 +454,20 @@ impl Default for BloopSettings {
             compact_show_weather: true,
             compact_locked: false,
             compact_pinned: false,
+            music_pinned: false,
             weather_location: String::new(),
             weather_unit: DEFAULT_WEATHER_UNIT.to_string(),
             calendar_notes: Vec::new(),
-            google_calendar_url: String::new(),
+            calendar_ics_url: String::new(),
+            calendar_reminders_enabled: true,
+            calendar_reminder_minutes: 10,
             surface_style: DEFAULT_SURFACE_STYLE.to_string(),
             ui_style: DEFAULT_UI_STYLE.to_string(),
             island_opacity: 1.0,
+            glass_translucency: 1.0,
             button_color: String::new(),
             island_color: String::new(),
+            hotkey: super::hotkey::DEFAULT_HOTKEY.to_string(),
             island_anchor_x: None,
             island_anchor_y: None,
             auto_game_hud: true,
@@ -406,6 +482,9 @@ impl Default for BloopSettings {
             short_break_minutes: 5,
             long_break_minutes: 15,
             focus_sound: true,
+            focus_sound_choice: DEFAULT_FOCUS_SOUND_CHOICE.to_string(),
+            focus_sound_custom_file: String::new(),
+            focus_sound_custom_name: String::new(),
         }
     }
 }
@@ -417,6 +496,38 @@ impl BloopSettings {
         self.focus_minutes = self.focus_minutes.clamp(1, 180);
         self.short_break_minutes = self.short_break_minutes.clamp(1, 180);
         self.long_break_minutes = self.long_break_minutes.clamp(1, 180);
+        let sound = self.focus_sound_choice.trim().to_ascii_lowercase();
+        self.focus_sound_choice = if FOCUS_SOUND_CHOICES.contains(&sound.as_str()) {
+            sound
+        } else {
+            DEFAULT_FOCUS_SOUND_CHOICE.to_string()
+        };
+        let sound_file = self.focus_sound_custom_file.trim().to_ascii_lowercase();
+        self.focus_sound_custom_file = if is_valid_focus_sound_file(&sound_file) {
+            sound_file
+        } else {
+            String::new()
+        };
+        if self.focus_sound_custom_file.is_empty() {
+            self.focus_sound_custom_name.clear();
+            if self.focus_sound_choice == "custom" {
+                self.focus_sound_choice = DEFAULT_FOCUS_SOUND_CHOICE.to_string();
+            }
+        } else {
+            let raw = self.focus_sound_custom_name.trim();
+            let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+            let cleaned: String = base
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(FOCUS_SOUND_NAME_MAX_CHARS)
+                .collect();
+            let cleaned = cleaned.trim();
+            self.focus_sound_custom_name = if cleaned.is_empty() {
+                self.focus_sound_custom_file.clone()
+            } else {
+                cleaned.to_string()
+            };
+        }
         self.frequency = self.frequency.clamp(1, 5);
         if !is_valid_hex_color(&self.accent) {
             self.accent = DEFAULT_ACCENT.to_string();
@@ -427,12 +538,8 @@ impl BloopSettings {
         } else {
             DEFAULT_WEATHER_UNIT.to_string()
         };
-        let gcal = self.google_calendar_url.trim().to_string();
-        self.google_calendar_url = if gcal.starts_with("https://") || gcal.starts_with("http://") || gcal.starts_with("webcal://") {
-            truncate_chars(&gcal, 600)
-        } else {
-            String::new()
-        };
+        self.calendar_reminder_minutes = self.calendar_reminder_minutes.clamp(1, 120);
+        self.calendar_ics_url = normalize_ics_url(&self.calendar_ics_url).unwrap_or_default();
         self.calendar_notes = self
             .calendar_notes
             .into_iter()
@@ -466,10 +573,17 @@ impl BloopSettings {
         } else {
             1.0
         };
+        self.glass_translucency = if self.glass_translucency.is_finite() {
+            self.glass_translucency.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         let button = self.button_color.trim().to_ascii_lowercase();
         self.button_color = if is_valid_hex_color(&button) { button } else { String::new() };
         let island = self.island_color.trim().to_ascii_lowercase();
         self.island_color = if is_valid_hex_color(&island) { island } else { String::new() };
+        self.hotkey = super::hotkey::normalize(&self.hotkey)
+            .unwrap_or_else(|| super::hotkey::DEFAULT_HOTKEY.to_string());
         // A custom position needs both coordinates; a half-set or non-finite
         // anchor falls back to the default top-center placement.
         match (self.island_anchor_x, self.island_anchor_y) {
@@ -613,14 +727,34 @@ mod tests {
 
     #[test]
     fn compact_window_wraps_pill_with_padding() {
-        assert_eq!(IslandMode::Compact.pill_size(), (330.0, 66.0));
-        assert_eq!(IslandMode::Compact.window_size(), (350.0, 76.0));
+        assert_eq!(IslandMode::Compact.pill_size(), (330.0, 46.0));
+        assert_eq!(IslandMode::Compact.window_size(), (350.0, 56.0));
     }
 
     #[test]
     fn expanded_window_wraps_pill_with_padding() {
-        assert_eq!(IslandMode::Expanded.pill_size(), (980.0, 500.0));
-        assert_eq!(IslandMode::Expanded.window_size(), (1000.0, 510.0));
+        assert_eq!(IslandMode::Expanded.pill_size(), (760.0, 420.0));
+        assert_eq!(IslandMode::Expanded.window_size(), (780.0, 430.0));
+    }
+
+    #[test]
+    fn veylit_is_the_default_look() {
+        let settings = BloopSettings::default();
+        assert_eq!(settings.ui_style, "veylit");
+        assert_eq!(DEFAULT_UI_STYLE, "veylit");
+        assert_eq!(UI_STYLES, ["veylit", "bloop"]);
+        let unknown = BloopSettings {
+            ui_style: "not-a-look".into(),
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(unknown.ui_style, "veylit");
+        let rounded = BloopSettings {
+            ui_style: " BLOOP ".into(),
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(rounded.ui_style, "bloop");
     }
 
     #[test]
@@ -665,6 +799,50 @@ mod tests {
     }
 
     #[test]
+    fn calendar_ics_url_is_sanitized() {
+        let webcal = BloopSettings {
+            calendar_ics_url: "  webcal://calendar.google.com/cal/private-abc/basic.ics#top  ".into(),
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(webcal.calendar_ics_url, "https://calendar.google.com/cal/private-abc/basic.ics");
+
+        let html = BloopSettings {
+            calendar_ics_url: "https://example.com/cal.ics\n<script>".into(),
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(html.calendar_ics_url, "");
+
+        let invalid = BloopSettings {
+            calendar_ics_url: "not a link".into(),
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(invalid.calendar_ics_url, "");
+
+        let default = BloopSettings::default();
+        assert_eq!(default.calendar_ics_url, "");
+    }
+
+    #[test]
+    fn calendar_reminder_lead_is_sanitized() {
+        let settings = BloopSettings {
+            calendar_reminder_minutes: 0,
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(settings.calendar_reminder_minutes, 1);
+        assert!(settings.calendar_reminders_enabled);
+        let clamped = BloopSettings {
+            calendar_reminder_minutes: 500,
+            ..BloopSettings::default()
+        }
+        .sanitized();
+        assert_eq!(clamped.calendar_reminder_minutes, 120);
+    }
+
+    #[test]
     fn custom_look_settings_are_sanitized() {
         let messy = BloopSettings {
             island_opacity: 9.0,
@@ -678,6 +856,11 @@ mod tests {
         assert_eq!(messy.island_color, "");
         let low = BloopSettings { island_opacity: 0.1, ..BloopSettings::default() }.sanitized();
         assert_eq!(low.island_opacity, 0.35);
+        let glass = BloopSettings { glass_translucency: 0.4, ..BloopSettings::default() }.sanitized();
+        assert_eq!(glass.glass_translucency, 0.4);
+        assert_eq!(BloopSettings { glass_translucency: -2.0, ..BloopSettings::default() }.sanitized().glass_translucency, 0.0);
+        assert_eq!(BloopSettings { glass_translucency: 5.0, ..BloopSettings::default() }.sanitized().glass_translucency, 1.0);
+        assert_eq!(BloopSettings { glass_translucency: f32::NAN, ..BloopSettings::default() }.sanitized().glass_translucency, 1.0);
         let anchored = BloopSettings {
             island_anchor_x: Some(640.4),
             island_anchor_y: Some(120.6),
@@ -717,24 +900,26 @@ mod tests {
         assert!(parsed.compact_show_weather);
         assert_eq!(parsed.weather_unit, "celsius");
         assert!(parsed.calendar_notes.is_empty());
+        assert_eq!(parsed.calendar_ics_url, "");
         assert!(!parsed.compact_locked);
     }
 
     #[test]
     fn compact_pill_width_is_clamped() {
         assert_eq!(clamp_compact_pill_width(f64::NAN), COMPACT_MIN_PILL_WIDTH);
-        assert_eq!(clamp_compact_pill_width(10.0), COMPACT_MINI_WIDTH);
+        assert_eq!(clamp_compact_pill_width(10.0), COMPACT_ROUNDED_MINI_WIDTH);
         assert_eq!(clamp_compact_pill_width(333.3), 333.3);
         assert_eq!(clamp_compact_pill_width(5000.0), COMPACT_MAX_PILL_WIDTH);
     }
 
     #[test]
     fn compact_sizes_clamp_and_wrap_with_padding() {
-        assert_eq!(CompactSize::MINI.window_size(), (164.0, 66.0));
-        assert_eq!(CompactSize::DEFAULT.window_size(), (350.0, 76.0));
+        assert_eq!(CompactSize::MINI.window_size(), (148.0, 42.0));
+        assert_eq!(CompactSize::ROUNDED_MINI.window_size(), (148.0, 32.0));
+        assert_eq!(CompactSize::DEFAULT.window_size(), (350.0, 56.0));
         assert_eq!(
             CompactSize { width: 5.0, height: 10.0 }.clamped(),
-            CompactSize { width: COMPACT_MINI_WIDTH, height: COMPACT_MINI_HEIGHT }
+            CompactSize { width: COMPACT_ROUNDED_MINI_WIDTH, height: COMPACT_ROUNDED_MINI_HEIGHT }
         );
         assert_eq!(
             CompactSize { width: 330.0, height: 999.0 }.clamped(),

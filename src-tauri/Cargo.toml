@@ -1,6 +1,6 @@
 [package]
 name = "bloop"
-version = "0.2.0"
+version = "3.0.0"
 description = "Bloop - a little life on your desktop."
 authors = ["Bloop"]
 edition = "2021"
@@ -18,17 +18,40 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+icalendar = { version = "0.17", features = ["recurrence"] }
+liquid-rust = "0.2.6"
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+pollster = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "ico"] }
+pdf-extract = "0.12"
+lopdf = "0.42"
+flate2 = "1"
+tzim = { version = "1.0", default-features = false, features = ["jpeg-v1", "png", "tiff", "zlib", "zopfli"] }
+zip = { version = "0.6", default-features = false, features = ["deflate"] }
+png = "0.18"
+resvg = "0.51"
+qrcode = { version = "0.14", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Imaging",
+    "Win32_UI_Magnification",
     "Win32_UI_WindowsAndMessaging",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_Power",
     "Win32_System_Com",
+    "Win32_System_DataExchange",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Ole",
     "Win32_System_SystemServices",
@@ -44,14 +67,19 @@ windows = { version = "0.62", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
     "Win32_Networking_WinHttp",
+    "Win32_Networking_WinSock",
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_Devices_FunctionDiscovery",
     "Win32_System_Threading",
+    "Win32_System_Memory",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_SystemInformation",
     "Win32_System_Performance",
     "Win32_Storage_FileSystem",
     "Storage_Streams",
+    "Storage",
+    "Data_Pdf",
+    "Graphics_Imaging",
     "Media_Control",
     "Media",
     "Foundation",

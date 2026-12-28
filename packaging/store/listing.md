@@ -1,4 +1,4 @@
-# Partner Center submission kit — Bloop 0.2.0
+# Partner Center submission kit — Bloop 3.0.0
 
 Prepared copy for the Microsoft Store listing. Nothing here has been submitted
 yet; the owner still needs to paste it into Partner Center and press Submit.
@@ -7,12 +7,12 @@ yet; the owner still needs to paste it into Partner Center and press Submit.
 
 | Field | Value |
 | --- | --- |
-| File | `packaging\store\out\Bloop_0.2.0.0_x64.msix` (git-ignored, upload as-is) |
-| Size | 8,280,081 bytes |
-| SHA-256 | `D401C26C1E49EA1759CF5B5F7EA3468B9DE2E3E9BAAA8F441624C3D09F39C559` |
+| File | `packaging\store\out\Bloop_3.0.0.0_x64.msix` (build with `make-store-msix.ps1`, git-ignored) |
+| Size | Fill from the built MSIX output |
+| SHA-256 | Fill from the built MSIX output |
 | Identity Name | `Bloopy.Bloopy-WindowsDynamicIsland` |
 | Publisher | `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9` |
-| Version | `0.2.0.0` |
+| Version | `3.0.0.0` |
 | Display name | `Bloopy - Windows Dynamic Island` |
 | Architecture | x64 |
 | Minimum Windows | Windows 10 2004 (10.0.19041.0) |
@@ -193,7 +193,7 @@ assigns after the questionnaire.
 
 ## Owner checklist (manual Partner Center steps)
 
-- [ ] Upload `packaging\store\out\Bloop_0.2.0.0_x64.msix`.
+- [ ] Upload `packaging\store\out\Bloop_3.0.0.0_x64.msix`.
 - [ ] Paste listing copy, features, screenshots, logos and links above.
 - [ ] Confirm the privacy policy and support URLs open in a browser.
 - [ ] Complete the age-rating questionnaire.

@@ -19,6 +19,8 @@ pub struct FocusInfo {
     /// `focus`, `short` or `long`.
     pub kind: String,
     pub running: bool,
+    /// Stopped by the user mid-phase; `resume` restarts from `remaining_secs`.
+    pub paused: bool,
     pub total_secs: u32,
     pub remaining_secs: u32,
     /// Focus phases finished since Bloop started.
@@ -51,6 +53,7 @@ impl FocusTimer {
                 info: FocusInfo {
                     kind: "focus".into(),
                     running: false,
+                    paused: false,
                     total_secs: total,
                     remaining_secs: total,
                     completed: 0,
@@ -75,6 +78,7 @@ impl FocusTimer {
         inner.info = FocusInfo {
             kind: kind.to_string(),
             running: true,
+            paused: false,
             total_secs: total,
             remaining_secs: total,
             completed: inner.info.completed,
@@ -89,14 +93,20 @@ impl FocusTimer {
         if let Some(deadline) = inner.deadline.take() {
             inner.info.remaining_secs = remaining_secs(deadline, Instant::now()).max(1);
             inner.info.running = false;
+            inner.info.paused = true;
         }
         inner.info.clone()
     }
 
     pub fn resume(&self) -> FocusInfo {
         let mut inner = self.inner.lock().unwrap();
-        if !inner.info.running && !inner.info.finished && inner.info.remaining_secs > 0 {
+        if inner.info.paused
+            && !inner.info.running
+            && !inner.info.finished
+            && inner.info.remaining_secs > 0
+        {
             inner.info.running = true;
+            inner.info.paused = false;
             inner.deadline =
                 Some(Instant::now() + Duration::from_secs(inner.info.remaining_secs as u64));
         }
@@ -107,6 +117,7 @@ impl FocusTimer {
         let mut inner = self.inner.lock().unwrap();
         inner.deadline = None;
         inner.info.running = false;
+        inner.info.paused = false;
         inner.info.finished = false;
         inner.info.remaining_secs = inner.info.total_secs;
         inner.info.clone()
@@ -121,6 +132,7 @@ impl FocusTimer {
             if now >= deadline {
                 inner.deadline = None;
                 inner.info.running = false;
+                inner.info.paused = false;
                 inner.info.remaining_secs = 0;
                 inner.info.finished = true;
                 if inner.info.kind == "focus" {

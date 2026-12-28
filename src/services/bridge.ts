@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import type { OutlookCalendarSnapshot, OutlookRawEvent } from "./outlookCalendar";
 
 /**
  * Typed bridge between the React UI and the Rust backend.
@@ -10,6 +11,9 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
  * opened in Chrome/Edge rather than through Tauri) the bridge falls back to a
  * small in-memory mock so the interface can be previewed without the backend.
  */
+
+/// Mirrors `platform/native_drop.rs` `NATIVE_FILE_DROP_EVENT`.
+const EVENT_NATIVE_FILE_DROP = "bloop://native-file-drop";
 
 export type Mood = "idle" | "happy" | "music" | "curious" | "sleepy" | "surprised" | "working";
 
@@ -48,6 +52,8 @@ export interface NotificationInfo {
   app: string;
   title: string;
   body: string;
+  /** PNG data URL of the app icon; empty when Windows did not expose one. */
+  logo: string;
 }
 
 /** Mirrors `integrations::notifications::NotificationEntry`. */
@@ -58,6 +64,8 @@ export interface NotificationEntry {
   app: string;
   title: string;
   body: string;
+  /** PNG data URL of the app icon; empty when Windows did not expose one. */
+  logo: string;
   /** UNIX epoch milliseconds; 0 when Windows did not report a time. */
   created_at_ms: number;
   /** UNIX ms until which Bloop hides this notification; 0 when not snoozed. */
@@ -117,7 +125,7 @@ export interface GameInfo {
 }
 
 export type SurfaceStyle = "glass" | "matte" | "clear" | "midnight" | "aurora";
-export type UiStyle = "twocode" | "veylit";
+export type UiStyle = "bloop" | "veylit";
 export type HudStat = "cpu" | "gpu" | "fps" | "fps_low" | "temp" | "ram" | "vram" | "clock";
 export const HUD_STATS: { id: HudStat; label: string }[] = [
   { id: "cpu", label: "CPU" },
@@ -216,23 +224,42 @@ export interface BloopSettings {
   compact_locked: boolean;
   /** Keep the full compact pill visible instead of shrinking to mini Bloop. */
   compact_pinned: boolean;
+  /** Keep the expanded Music view open when the window loses focus. */
+  music_pinned: boolean;
   focus_minutes: number;
   short_break_minutes: number;
   long_break_minutes: number;
   focus_sound: boolean;
+  focus_sound_choice: FocusSoundChoice;
+  /** Imported file name under `<app data>/focus-sounds`; empty when none. */
+  focus_sound_custom_file: string;
+  /** Original display name of the imported custom sound. */
+  focus_sound_custom_name: string;
   weather_location: string;
   weather_unit: WeatherUnit;
   calendar_notes: CalendarNote[];
-  /** Google Calendar secret iCal link; empty when not connected. */
-  google_calendar_url: string;
+  /**
+   * Private ICS subscription link (Google Calendar "Secret address in iCal
+   * format", Outlook.com published calendar, ...). Empty means no calendar is
+   * connected; the backend normalises `webcal://` links and rejects bad ones.
+   */
+  calendar_ics_url: string;
+  /** Show an in-island reminder before calendar events start. */
+  calendar_reminders_enabled: boolean;
+  /** Minutes before an event starts that the reminder appears (1-120). */
+  calendar_reminder_minutes: number;
   surface_style: SurfaceStyle;
   ui_style: UiStyle;
   /** Opacity of the island's background surface, 0.35 to 1.0. */
   island_opacity: number;
+  /** Glass surface fill: 0.0 (transparent) to 1.0 (translucent). */
+  glass_translucency: number;
   /** Custom hex colour for buttons/controls; empty uses `accent`. */
   button_color: string;
   /** Custom hex colour for the island surface; empty uses `surface_style`. */
   island_color: string;
+  /** Global summon chord in canonical form, e.g. `Ctrl+Alt+Space`. */
+  hotkey: string;
   /** Physical x of the point the island stays centered on; null = top-center. */
   island_anchor_x: number | null;
   /** Physical y of the island window top edge; null = work-area top. */
@@ -263,19 +290,27 @@ export const DEFAULT_SETTINGS: BloopSettings = {
   compact_show_weather: true,
   compact_locked: false,
   compact_pinned: false,
+  music_pinned: false,
   focus_minutes: 25,
   short_break_minutes: 5,
   long_break_minutes: 15,
   focus_sound: true,
+  focus_sound_choice: "chime",
+  focus_sound_custom_file: "",
+  focus_sound_custom_name: "",
   weather_location: "",
   weather_unit: "celsius",
   calendar_notes: [],
-  google_calendar_url: "",
+  calendar_ics_url: "",
+  calendar_reminders_enabled: true,
+  calendar_reminder_minutes: 10,
   surface_style: "glass",
-  ui_style: "twocode",
+  ui_style: "veylit",
   island_opacity: 1,
+  glass_translucency: 1,
   button_color: "",
   island_color: "",
+  hotkey: "Ctrl+Alt+Space",
   island_anchor_x: null,
   island_anchor_y: null,
   auto_game_hud: true,
@@ -379,6 +414,17 @@ export interface Snapshot {
 export type MediaAction = "toggle" | "next" | "prev" | "repeat";
 export type InteractionKind = "clicked" | "hovered";
 
+/** Mirrors `glass::LiquidGlassConfig`. */
+export interface LiquidGlassConfig {
+  enabled: boolean;
+  /** Island corner radius in CSS px. */
+  radius: number;
+  /** Top Notch looks hang from the top edge and round only the bottom corners. */
+  top_flush: boolean;
+  /** `glass_translucency`: 0 = Transparent, 1 = Translucent. */
+  translucency: number;
+}
+
 export const EVENT_COMMAND = "bloop://command";
 export const EVENT_MEDIA = "bloop://media";
 export const EVENT_NOTIFICATION = "bloop://notification";
@@ -394,11 +440,21 @@ export const EVENT_BLUETOOTH = "bloop://bluetooth";
 export const EVENT_NETWORK = "bloop://network";
 export const EVENT_VISUALIZER = "bloop://visualizer";
 export const EVENT_VISUALIZER_ERROR = "bloop://visualizer-error";
+/** Native Liquid Glass frames: `data:image/jpeg;base64,...` for the island body. */
+export const EVENT_GLASS_FRAME = "bloop://glass-frame";
+/// Mirrors `commands::clipboard::CLIPBOARD_EVENT`.
+export const EVENT_CLIPBOARD = "bloop://clipboard";
+/** Mirrors `platform::hotkey::HOTKEY_EVENT`: global hotkey pressed. */
+export const EVENT_HOTKEY = "bloop://hotkey";
+/** Mirrors `core::hotkey::DEFAULT_HOTKEY`; the Reset target in Settings. */
+export const DEFAULT_HOTKEY = "Ctrl+Alt+Space";
 
 /** Mirrors `integrations::focus::FocusInfo`. */
 export interface FocusInfo {
   kind: "focus" | "short" | "long";
   running: boolean;
+  /** Stopped by the user mid-phase; `resume` restarts from `remaining_secs`. */
+  paused: boolean;
   total_secs: number;
   remaining_secs: number;
   completed: number;
@@ -408,11 +464,27 @@ export interface FocusInfo {
 export const DEFAULT_FOCUS: FocusInfo = {
   kind: "focus",
   running: false,
+  paused: false,
   total_secs: 1500,
   remaining_secs: 1500,
   completed: 0,
   finished: false,
 };
+
+/** Finish sounds: four synthesized variants plus an imported custom file. */
+export type FocusSoundChoice = "chime" | "bell" | "warm" | "digital" | "custom";
+
+/** Mirrors `commands::focus_sound::FocusSoundImport`. */
+export interface FocusSoundImport {
+  file: string;
+  name: string;
+  data_url: string;
+}
+
+/** Mirrors `commands::focus_sound::FocusSoundData`. */
+export interface FocusSoundData {
+  data_url: string;
+}
 
 /** One file kept in the local Store. */
 export interface StoredFile {
@@ -422,6 +494,46 @@ export interface StoredFile {
   size: number;
   kind: string;
   stored_at_ms: number;
+}
+
+/** Mirrors `commands::transfer::TransferInfo`. */
+export interface TransferInfo {
+  token: string;
+  url: string;
+  host: string;
+  port: number;
+  file_name: string;
+  size: number;
+  /** QR code as a PNG data URL. */
+  qr: string;
+}
+
+/** Mirrors `commands::transfer::TransferStatus`. */
+export interface TransferStatus {
+  active: boolean;
+  completed: boolean;
+  served: number;
+  total: number;
+  requests: number;
+  port: number;
+}
+
+/** Mirrors `commands::clipboard::ClipItem`. */
+export interface ClipItem {
+  id: string;
+  /** "text" | "image" | "files" */
+  kind: string;
+  created_at_ms: number;
+  text: string;
+  paths: string[];
+  names: string[];
+  count: number;
+  size: number;
+  /** Cached file name inside the clipboard folder (image PNG / text TXT). */
+  file: string;
+  /** Data URL thumbnail for image items. */
+  preview: string;
+  sig: string;
 }
 
 /** Mirrors `integrations::bluetooth::BluetoothBattery`. */
@@ -514,7 +626,7 @@ const mockState = {
     repeat: "none",
     thumbnail: "",
   } as MediaInfo,
-  notification: { app: "", title: "", body: "" } as NotificationInfo,
+  notification: { app: "", title: "", body: "", logo: "" } as NotificationInfo,
   notifications: [] as NotificationEntry[],
   battery: { percent: 76, charging: false, low: false, ac_online: false } as BatteryInfo,
   hardware: { ...MOCK_HARDWARE },
@@ -522,6 +634,7 @@ const mockState = {
   devices: { ...DEFAULT_DEVICES } as DeviceInfo,
   eye: { ...DEFAULT_EYE },
   focus: { ...DEFAULT_FOCUS } as FocusInfo,
+  focusSound: null as FocusSoundImport | null,
   nonce: 0,
 };
 
@@ -560,6 +673,7 @@ if (mockQuery.has("notifications")) {
     app,
     title,
     body,
+    logo: "",
     created_at_ms: now - ageMs,
     snoozed_until_ms: 0,
   });
@@ -567,7 +681,7 @@ if (mockQuery.has("notifications")) {
     entry("1:1", "Slack", "com.slack", "Design standup", "Starts in 10 minutes — join #design.", 60_000),
     entry("2:2", "Slack", "com.slack", "Maya", "Can you review the new onboarding copy?", 6 * 60_000),
     entry("3:3", "Discord", "com.discord", "Aaryan", "gg, one more game?", 14 * 60_000),
-    entry("4:4", "Slack", "com.slack", "#releases", "Bloop 0.2.0 is live.", 25 * 60_000),
+    entry("4:4", "Slack", "com.slack", "#releases", "Bloop 3.0.0 is live.", 25 * 60_000),
   ];
 }
 
@@ -583,36 +697,101 @@ const mockListeners = {
   eye: new Set<(eye: EyeVector) => void>(),
   focus: new Set<(focus: FocusInfo) => void>(),
   settings: new Set<(settings: BloopSettings) => void>(),
+  glassFrame: new Set<(frame: string) => void>(),
+  clipboard: new Set<(items: ClipItem[]) => void>(),
 };
 
 let mockBaseTimer: ReturnType<typeof setTimeout> | undefined;
 let mockTicker: ReturnType<typeof setInterval> | undefined;
 let mockFocusTicker: ReturnType<typeof setInterval> | undefined;
 const mockStoredFiles: StoredFile[] = [];
+let mockTransfer: { token: string; total: number; startedAt: number } | null = null;
+let mockClipboardText = "Bloop clipboard preview";
+const mockClipItems: ClipItem[] = [];
 const mockStoreUrls = new Map<string, string>();
 
 function sortedMockStore() {
   return [...mockStoredFiles].sort((a, b) => b.stored_at_ms - a.stored_at_ms || b.id.localeCompare(a.id));
 }
 
-function mockGoogleCalendarIcs() {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const stamp = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
-  const event = (uid: string, title: string, offset: number, h: number, min: number, dur: number, loc: string, extra = "") => {
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset, h, min, 0);
-    const end = new Date(start.getTime() + dur * 60_000);
-    return ["BEGIN:VEVENT", `UID:${uid}`, `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${title}`, `LOCATION:${loc}`, extra, "END:VEVENT"].filter(Boolean);
+/** Browser-preview stand-in for the real QR PNG: a deterministic pattern in the same shape. */
+function mockQrUrl(token: string): string {
+  const cells = 25;
+  let state = 0;
+  for (let i = 0; i < token.length; i += 1) state = (Math.imul(state, 31) + token.charCodeAt(i)) >>> 0;
+  const rects: string[] = [];
+  const finder = (ox: number, oy: number) => {
+    for (let y = 0; y < 7; y += 1) {
+      for (let x = 0; x < 7; x += 1) {
+        const edge = x === 0 || x === 6 || y === 0 || y === 6;
+        const core = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+        if (edge || core) rects.push(`<rect x="${ox + x}" y="${oy + y}" width="1" height="1"/>`);
+      }
+    }
   };
-  return [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Bloop Sample//EN",
-    ...event("sample-1", "Design sync", 0, 10, 30, 45, "Google Meet"),
-    ...event("sample-2", "1:1 with Maya", 0, 16, 0, 30, "Room 4"),
-    ...event("sample-3", "Release review", 2, 14, 0, 60, "Google Meet"),
-    ...event("sample-4", "Sprint planning", 4, 11, 0, 60, "Room 2"),
-    ...event("sample-5", "Team standup", 1, 9, 30, 20, "Google Meet", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=15"),
-    "END:VCALENDAR",
-  ].join("\r\n");
+  finder(0, 0);
+  finder(cells - 7, 0);
+  finder(0, cells - 7);
+  let seed = state || 1;
+  for (let y = 0; y < cells; y += 1) {
+    for (let x = 0; x < cells; x += 1) {
+      const inFinder = (x < 8 && y < 8) || (x >= cells - 8 && y < 8) || (x < 8 && y >= cells - 8);
+      if (inFinder) continue;
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      if ((seed >>> 24) & 1) rects.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`);
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 ${cells + 8} ${cells + 8}" shape-rendering="crispEdges"><rect x="-4" y="-4" width="${cells + 8}" height="${cells + 8}" fill="#fff"/><g fill="#000">${rects.join("")}</g></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** In-browser sample of what the Rust command returns for a configured ICS calendar link. */
+function mockCalendarSnapshot(rangeStartMs: number, rangeEndMs: number): OutlookCalendarSnapshot {
+  if (!mockState.settings.calendar_ics_url) {
+    return {
+      status: "not_configured",
+      events: [],
+      message: "Paste your calendar's private ICS link to see events here.",
+    };
+  }
+  const now = new Date();
+  const teams = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample%40thread.v2/0?context=%7b%22Tid%22%3a%22sample-tenant%22%2c%22Oid%22%3a%22sample-user%22%7d";
+  const zoom = "https://us02web.zoom.us/j/84123456789?pwd=bloop-sample";
+  const webex = "https://bloop.webex.com/bloop/j.php?MTID=m-sample-meeting";
+  const events: OutlookRawEvent[] = [];
+  const add = (
+    id: string,
+    title: string,
+    dayOffset: number,
+    h: number,
+    min: number,
+    dur: number,
+    location: string,
+    body: string,
+  ) => {
+    const startMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset, h, min, 0).getTime();
+    const endMs = startMs + dur * 60_000;
+    if (startMs > rangeEndMs || endMs < rangeStartMs) return;
+    events.push({ id, title, startMs, endMs, allDay: false, location, body });
+  };
+  add("ics-1", "Teams standup", 0, 9, 15, 15, "Microsoft Teams Meeting", `Join the meeting now: ${teams}`);
+  add("ics-2", "Roadmap review", 0, 13, 0, 45, "Room 4", `Agenda in the shared doc.\n${teams}`);
+  add("ics-3", "Vendor call", 0, 15, 30, 30, "Zoom", `Dial in: ${zoom}`);
+  add("ics-5", "All-hands", 3, 10, 0, 60, "", `Join here: ${webex}`);
+  for (let i = 0; i < 12; i += 1) {
+    add(
+      `ics-4-${i}`,
+      "Weekly sync",
+      1 + i * 7,
+      11,
+      0,
+      30,
+      "Microsoft Teams Meeting",
+      `Join: ${teams}`,
+    );
+  }
+  events.sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
+  return { status: "ok", events: events.slice(0, 400), message: "" };
 }
 
 function emitMockFocus() {
@@ -627,6 +806,7 @@ function ensureMockFocusTicker() {
     f.remaining_secs -= 1;
     if (f.remaining_secs === 0) {
       f.running = false;
+      f.paused = false;
       f.finished = true;
       if (f.kind === "focus") f.completed += 1;
     }
@@ -642,6 +822,7 @@ function mockFocusStart(kind: FocusInfo["kind"], minutes: number): FocusInfo {
   mockState.focus = {
     kind,
     running: true,
+    paused: false,
     total_secs: total,
     remaining_secs: total,
     completed: mockState.focus.completed,
@@ -656,6 +837,7 @@ function mockFocusPause(): FocusInfo {
   const f = mockState.focus;
   if (f.running) {
     f.running = false;
+    f.paused = true;
     f.remaining_secs = Math.max(1, f.remaining_secs);
     emitMockFocus();
   }
@@ -664,8 +846,9 @@ function mockFocusPause(): FocusInfo {
 
 function mockFocusResume(): FocusInfo {
   const f = mockState.focus;
-  if (!f.running && !f.finished && f.remaining_secs > 0) {
+  if (f.paused && !f.running && !f.finished && f.remaining_secs > 0) {
     f.running = true;
+    f.paused = false;
     ensureMockFocusTicker();
     emitMockFocus();
   }
@@ -675,6 +858,7 @@ function mockFocusResume(): FocusInfo {
 function mockFocusReset(): FocusInfo {
   const f = mockState.focus;
   f.running = false;
+  f.paused = false;
   f.finished = false;
   f.remaining_secs = f.total_secs;
   emitMockFocus();
@@ -774,10 +958,51 @@ export const bridge = {
     if (IS_MOCK) return mockFocusReset();
     return invoke<FocusInfo>("focus_reset");
   },
-  /** Fetches the Google Calendar ICS text through the local Rust backend. */
-  async fetchGoogleCalendar(url: string): Promise<string> {
-    if (IS_MOCK) return mockGoogleCalendarIcs();
-    return invoke<string>("fetch_google_calendar", { url });
+  /** Stores a picked MP3/WAV/M4A/OGG/FLAC as the active custom finish sound. */
+  async importFocusSound(dataBase64: string, fileName: string): Promise<FocusSoundImport> {
+    if (IS_MOCK) {
+      const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+      const allowed = ["mp3", "wav", "m4a", "ogg", "flac"];
+      if (!allowed.includes(ext)) throw new Error("Choose an MP3, WAV, M4A, OGG or FLAC file.");
+      const mime = ext === "wav" ? "audio/wav" : ext === "m4a" ? "audio/mp4" : ext === "ogg" ? "audio/ogg" : ext === "flac" ? "audio/flac" : "audio/mpeg";
+      const stored: FocusSoundImport = {
+        file: `custom.${ext}`,
+        name: fileName.split(/[\\/]/).pop() || `custom.${ext}`,
+        data_url: `data:${mime};base64,${dataBase64}`,
+      };
+      mockState.focusSound = stored;
+      return { ...stored };
+    }
+    return invoke<FocusSoundImport>("import_focus_sound", { dataBase64, fileName });
+  },
+  /** Reads the stored custom finish sound back as a data URL. */
+  async loadFocusSound(file: string): Promise<FocusSoundData> {
+    if (IS_MOCK) {
+      const stored = mockState.focusSound;
+      if (!stored || stored.file !== file) throw new Error("The custom sound file is missing. Choose it again.");
+      return { data_url: stored.data_url };
+    }
+    return invoke<FocusSoundData>("load_focus_sound", { file });
+  },
+  async removeFocusSound(file: string): Promise<void> {
+    if (IS_MOCK) {
+      if (mockState.focusSound?.file === file) mockState.focusSound = null;
+      return;
+    }
+    await invoke("remove_focus_sound", { file });
+  },
+  /** Reads events from the calendar's saved private ICS link; `not_configured` until one is saved. */
+  async outlookCalendarEvents(rangeStartMs: number, rangeEndMs: number): Promise<OutlookCalendarSnapshot> {
+    if (IS_MOCK) return mockCalendarSnapshot(rangeStartMs, rangeEndMs);
+    return invoke<OutlookCalendarSnapshot>("outlook_calendar_events", { rangeStartMs, rangeEndMs });
+  },
+  /** Opens a meeting (Teams, Zoom, Meet, Webex) or mailto link in the default handler. */
+  async openCalendarUrl(url: string): Promise<void> {
+    if (IS_MOCK) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    await invoke("open_calendar_url", { url });
   },
   async storeList(): Promise<StoredFile[]> {
     if (IS_MOCK) return sortedMockStore();
@@ -824,6 +1049,172 @@ export const bridge = {
   async storeDragOut(id: string): Promise<void> {
     if (IS_MOCK) return;
     await invoke("store_drag_out", { id });
+  },
+  async storeConvert(id: string, target: string): Promise<StoredFile> {
+    if (IS_MOCK) {
+      const source = mockStoredFiles.find((entry) => entry.id === id);
+      if (!source) throw new Error("That shelf file no longer exists.");
+      const dot = source.name.lastIndexOf(".");
+      const stem = dot > 0 ? source.name.slice(0, dot) : source.name;
+      const now = Date.now();
+      const entry: StoredFile = {
+        id: `mock-${now}-${target}-${source.name}`,
+        name: `${stem}.${target}`,
+        path: source.path,
+        size: source.size,
+        kind: target,
+        stored_at_ms: now,
+      };
+      mockStoredFiles.push(entry);
+      return entry;
+    }
+    return invoke<StoredFile>("store_convert", { id, target });
+  },
+  async storeCompress(id: string, level: string): Promise<StoredFile> {
+    if (IS_MOCK) {
+      const source = mockStoredFiles.find((entry) => entry.id === id);
+      if (!source) throw new Error("That shelf file no longer exists.");
+      const dot = source.name.lastIndexOf(".");
+      const rawStem = dot > 0 ? source.name.slice(0, dot) : source.name;
+      const stem = rawStem.replace(/(?:-compressed)+$/, "");
+      const kind = dot > 0 ? source.name.slice(dot + 1).toLowerCase() : "";
+      const ratio = level === "high" ? 0.60 : level === "medium" || level === "balanced" ? 0.70 : 0.85;
+      const now = Date.now();
+      const entry: StoredFile = {
+        id: `mock-${now}-pack-${level}-${source.name}`,
+        name: kind ? `${stem}-compressed.${kind}` : `${stem}-compressed`,
+        path: source.path,
+        size: Math.max(1, Math.round(source.size * ratio)),
+        kind: source.kind,
+        stored_at_ms: now,
+      };
+      mockStoredFiles.push(entry);
+      return entry;
+    }
+    return invoke<StoredFile>("store_compress", { id, level });
+  },
+  async storeTransferStart(id: string): Promise<TransferInfo> {
+    if (IS_MOCK) {
+      const source = mockStoredFiles.find((entry) => entry.id === id);
+      if (!source) throw new Error("That shelf file no longer exists.");
+      const token = `preview${Date.now().toString(16)}`;
+      mockTransfer = { token, total: source.size, startedAt: Date.now() };
+      return {
+        token,
+        url: `http://192.168.1.42:8080/${token}`,
+        host: "192.168.1.42",
+        port: 8080,
+        file_name: source.name,
+        size: source.size,
+        qr: mockQrUrl(token),
+      };
+    }
+    return invoke<TransferInfo>("store_transfer_start", { id });
+  },
+  async storeTransferStatus(token: string): Promise<TransferStatus> {
+    if (IS_MOCK) {
+      if (!mockTransfer || mockTransfer.token !== token) {
+        return { active: false, completed: false, served: 0, total: 0, requests: 0, port: 0 };
+      }
+      const elapsed = Date.now() - mockTransfer.startedAt;
+      const completed = elapsed >= 2200;
+      const progress = Math.min(1, Math.max(0, (elapsed - 700) / 1500));
+      return {
+        active: true,
+        completed,
+        served: completed ? mockTransfer.total : Math.round(mockTransfer.total * progress),
+        total: mockTransfer.total,
+        requests: elapsed >= 700 ? 1 : 0,
+        port: 8080,
+      };
+    }
+    return invoke<TransferStatus>("store_transfer_status", { token });
+  },
+  async storeTransferStop(token: string): Promise<void> {
+    if (IS_MOCK) {
+      if (mockTransfer?.token === token) mockTransfer = null;
+      return;
+    }
+    await invoke("store_transfer_stop", { token });
+  },
+  async storeSaveText(name: string, text: string): Promise<StoredFile> {
+    if (IS_MOCK) {
+      const now = Date.now();
+      const fileName = /\.[a-z0-9]+$/i.test(name) ? name : `${name}.txt`;
+      const entry: StoredFile = {
+        id: `mock-${now}-${fileName}`,
+        name: fileName,
+        path: "",
+        size: text.length,
+        kind: "txt",
+        stored_at_ms: now,
+      };
+      mockStoredFiles.push(entry);
+      return entry;
+    }
+    return invoke<StoredFile>("store_save_text", { name, text });
+  },
+  async clipboardGetText(): Promise<string> {
+    if (IS_MOCK) return mockClipboardText;
+    return invoke<string>("clipboard_get_text");
+  },
+  async clipboardSetText(text: string): Promise<void> {
+    if (IS_MOCK) {
+      mockClipboardText = text;
+      return;
+    }
+    await invoke("clipboard_set_text", { text });
+  },
+  async clipboardList(): Promise<ClipItem[]> {
+    if (IS_MOCK) return [...mockClipItems];
+    return invoke<ClipItem[]>("clipboard_list");
+  },
+  async clipboardRemove(id: string): Promise<ClipItem[]> {
+    if (IS_MOCK) {
+      const index = mockClipItems.findIndex((item) => item.id === id);
+      if (index >= 0) mockClipItems.splice(index, 1);
+      return [...mockClipItems];
+    }
+    return invoke<ClipItem[]>("clipboard_remove", { id });
+  },
+  async clipboardClear(): Promise<ClipItem[]> {
+    if (IS_MOCK) {
+      mockClipItems.length = 0;
+      return [];
+    }
+    return invoke<ClipItem[]>("clipboard_clear");
+  },
+  async clipboardRestore(id: string): Promise<void> {
+    if (IS_MOCK) {
+      const item = mockClipItems.find((entry) => entry.id === id);
+      if (item?.kind === "text") mockClipboardText = item.text;
+      return;
+    }
+    await invoke("clipboard_restore", { id });
+  },
+  async clipboardSaveToShelf(id: string): Promise<StoredFile> {
+    if (IS_MOCK) {
+      const item = mockClipItems.find((entry) => entry.id === id);
+      if (!item) throw new Error("That clipboard item no longer exists.");
+      const stamp = Date.now();
+      const name = item.kind === "text"
+        ? `clipboard-${stamp}.txt`
+        : item.kind === "image"
+          ? `clipboard-image-${stamp}.png`
+          : item.names[0] ?? `clipboard-${stamp}`;
+      const kind = item.kind === "text" ? "txt" : item.kind === "image" ? "png" : (name.split(".").pop() ?? "file").toLowerCase();
+      const file: StoredFile = { id: `s${stamp}`, name, path: "", size: item.size, kind, stored_at_ms: stamp };
+      mockStoredFiles.unshift(file);
+      return file;
+    }
+    return invoke<StoredFile>("clipboard_save_to_shelf", { id });
+  },
+  async clipboardDragOut(id: string): Promise<void> {
+    if (IS_MOCK) return;
+    await invoke("clipboard_drag_out", { id });
+  },
+  onClipboard(listener: (items: ClipItem[]) => void): Promise<() => void> {
+    return subscribe<ClipItem[]>(EVENT_CLIPBOARD, mockListeners.clipboard, listener);
   },
   /** Browser-preview object URL used for HTML5 drag-out. */
   storeMockUrl(id: string): string | null {
@@ -1009,6 +1400,17 @@ export const bridge = {
     return invoke<FpsCaptureStatus>("set_fps_capture", { enabled });
   },
 
+  /** Drives the native liquid-rust glass worker; mirrors `glass::LiquidGlassConfig`. */
+  async setLiquidGlass(config: LiquidGlassConfig): Promise<void> {
+    if (IS_MOCK) return;
+    return invoke<void>("set_liquid_glass", { config });
+  },
+
+  /** Base64 JPEG frames rendered by the native glass worker. */
+  onGlassFrame(listener: (frame: string) => void): Promise<() => void> {
+    return subscribe<string>(EVENT_GLASS_FRAME, mockListeners.glassFrame, listener);
+  },
+
   async updateSettings(settings: BloopSettings): Promise<BloopSettings> {
     if (!IS_MOCK) return invoke<BloopSettings>("update_settings", { settings });
     mockState.settings = { ...settings };
@@ -1069,15 +1471,32 @@ export const bridge = {
   }): Promise<() => void> {
     if (IS_MOCK) return () => {};
     const win = getCurrentWebviewWindow();
-    return await win.onDragDropEvent((event) => {
-      const p = event.payload;
-      if (p.type === "enter") handlers.onEnter?.();
-      else if (p.type === "leave") handlers.onLeave?.();
-      else if (p.type === "drop") {
-        handlers.onLeave?.();
-        handlers.onDrop(p.paths);
-      }
-    });
+    const offs: Array<() => void> = [];
+    try {
+      offs.push(await win.onDragDropEvent((event) => {
+        const p = event.payload;
+        if (p.type === "enter") handlers.onEnter?.();
+        else if (p.type === "leave") handlers.onLeave?.();
+        else if (p.type === "drop") {
+          handlers.onLeave?.();
+          handlers.onDrop(p.paths);
+        }
+      }));
+      // Fallback target for WebView2 child windows Wry's target missed.
+      offs.push(await listen<{ kind: "enter" | "over" | "drop" | "leave"; paths: string[] }>(EVENT_NATIVE_FILE_DROP, (event) => {
+        const p = event.payload;
+        if (p.kind === "enter") handlers.onEnter?.();
+        else if (p.kind === "leave") handlers.onLeave?.();
+        else if (p.kind === "drop") {
+          handlers.onLeave?.();
+          handlers.onDrop(p.paths);
+        }
+      }));
+    } catch (error) {
+      offs.forEach((off) => off());
+      throw error;
+    }
+    return () => offs.forEach((off) => off());
   },
 
   onBluetooth(listener: (devices: BluetoothBattery[]) => void): Promise<() => void> {
@@ -1094,5 +1513,10 @@ export const bridge = {
 
   onSpectrumError(listener: (message: string) => void): Promise<() => void> {
     return subscribe<string>(EVENT_VISUALIZER_ERROR, new Set(), listener);
+  },
+
+  /** System-wide summon hotkey pressed (real app only). */
+  onHotkey(listener: () => void): Promise<() => void> {
+    return subscribe<void>(EVENT_HOTKEY, new Set(), listener);
   },
 };

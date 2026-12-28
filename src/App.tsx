@@ -1,5 +1,5 @@
-import { TwoCodeIsland } from "./twocode/TwoCodeIsland";
+import { BloopIsland } from "./bloop/BloopIsland";
 
 export default function App() {
-  return <TwoCodeIsland />;
+  return <BloopIsland />;
 }

@@ -224,7 +224,7 @@ export function SettingsPanel({
       return;
     }
     setConfirmReset(false);
-    // Calendar notes are deliberately preserved: they are user data, not a preference.
+    // Calendar notes and the private ICS link are deliberately preserved: they are user data, not a preference.
     onSettings({
       spontaneous_enabled: DEFAULT_SETTINGS.spontaneous_enabled,
       onboarding_completed: true,
@@ -270,11 +270,11 @@ export function SettingsPanel({
           <button
             type="button"
             className="ui-style-option"
-            data-active={(settings.ui_style ?? "twocode") === "twocode"}
-            aria-pressed={(settings.ui_style ?? "twocode") === "twocode"}
-            onClick={() => onSettings({ ui_style: "twocode" })}
+            data-active={(settings.ui_style ?? "bloop") === "bloop"}
+            aria-pressed={(settings.ui_style ?? "bloop") === "bloop"}
+            onClick={() => onSettings({ ui_style: "bloop" })}
           >
-            <span className="ui-style-option__name">TwoCode</span>
+            <span className="ui-style-option__name">Bloop</span>
             <span className="ui-style-option__hint">Glass deck, orb face</span>
           </button>
           <button
@@ -390,7 +390,7 @@ export function SettingsPanel({
         </div>
       </section>
 
-      {settings.ui_style !== "twocode" && (
+      {settings.ui_style !== "bloop" && (
       <section className="settings-card card visi-teaser">
         <header className="settings-card__head">
           <span className="settings-card__title">Bloop character</span>
@@ -820,7 +820,7 @@ export function SettingsPanel({
       <section className="settings-card card">
         <header className="settings-card__head">
           <span className="settings-card__title">About &amp; data</span>
-          <span className="settings-card__hint">Bloop 0.2.0 · local-first</span>
+          <span className="settings-card__hint">Bloop 3.0.0 · local-first</span>
         </header>
         <p className="about-text">
           Bloop is a small desktop companion written in Rust and React. Media, battery,

@@ -35,6 +35,26 @@ pub fn apply_island_style(window: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Turns off WebView2's built-in browser context menu so a right-click has no
+/// visible effect anywhere in the window. The frontend also cancels the DOM
+/// `contextmenu` event; this covers the host-drawn menu as well.
+pub fn disable_default_context_menus(window: &WebviewWindow) -> tauri::Result<()> {
+    window.with_webview(|webview| {
+        // SAFETY: `with_webview` runs on the UI thread with a live controller.
+        unsafe {
+            let Ok(core) = webview.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(settings) = core.Settings() else {
+                return;
+            };
+            if let Err(error) = settings.SetAreDefaultContextMenusEnabled(false) {
+                eprintln!("failed to disable WebView2 context menus: {error}");
+            }
+        }
+    })
+}
+
 /// Reveals the island without giving it keyboard focus, so launching Bloop
 /// never takes the foreground away from whatever the user was doing.
 ///

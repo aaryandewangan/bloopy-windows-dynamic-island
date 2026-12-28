@@ -142,8 +142,18 @@ mod win {
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+        EnumWindows, GetClassNameW, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+        GetWindowThreadProcessId, IsWindowVisible, GWL_STYLE, WS_CAPTION, WS_THICKFRAME,
     };
+
+    /// Windows ink/handwriting overlays that cover the whole monitor borderless
+    /// without being games (TabTip's "Shell Handwriting Canvas").
+    fn is_ink_overlay_class(hwnd: HWND) -> bool {
+        let mut buffer = [0u16; 128];
+        let len = unsafe { GetClassNameW(hwnd, &mut buffer) }.max(0) as usize;
+        let class = String::from_utf16_lossy(&buffer[..len.min(buffer.len())]);
+        class.starts_with("ShellHandwritingCanvas")
+    }
 
     #[derive(Clone, Copy)]
     struct Candidate {
@@ -162,6 +172,9 @@ mod win {
 
     unsafe extern "system" fn enum_window(hwnd: HWND, _: LPARAM) -> BOOL {
         if !IsWindowVisible(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        if is_ink_overlay_class(hwnd) {
             return BOOL(1);
         }
         let mut pid = 0u32;
@@ -237,7 +250,9 @@ mod win {
         (0, 0, 0, 0)
     }
 
-    /// Visible top-level windows in z-order: `(pid, hwnd, fills_monitor)`.
+    /// Visible top-level windows in z-order: `(pid, hwnd, borderless_fullscreen)`.
+    /// A maximized desktop window keeps its caption/resize frame and stops at
+    /// the taskbar, so it never counts as fullscreen.
     pub fn windows() -> Vec<(u32, isize, bool)> {
         collect_candidates()
             .into_iter()
@@ -250,11 +265,19 @@ mod win {
                 };
                 let mut full = false;
                 if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-                    let mw = info.rcMonitor.right - info.rcMonitor.left;
-                    let mh = info.rcMonitor.bottom - info.rcMonitor.top;
-                    let w = c.right - c.left;
-                    let h = c.bottom - c.top;
-                    full = mw > 0 && mh > 0 && w * 100 >= mw * 92 && h * 100 >= mh * 92;
+                    let style = unsafe { GetWindowLongPtrW(handle, GWL_STYLE) } as u32;
+                    let framed = (style & (WS_CAPTION.0 | WS_THICKFRAME.0)) != 0;
+                    full = !framed
+                        && super::covers_monitor(
+                            c.left,
+                            c.top,
+                            c.right,
+                            c.bottom,
+                            info.rcMonitor.left,
+                            info.rcMonitor.top,
+                            info.rcMonitor.right - info.rcMonitor.left,
+                            info.rcMonitor.bottom - info.rcMonitor.top,
+                        );
                 }
                 (c.pid, c.hwnd, full)
             })
@@ -262,17 +285,71 @@ mod win {
     }
 }
 
+/// True when the window bounds cover essentially the whole monitor.
+fn covers_monitor(
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    monitor_left: i32,
+    monitor_top: i32,
+    monitor_width: i32,
+    monitor_height: i32,
+) -> bool {
+    if monitor_width <= 0 || monitor_height <= 0 {
+        return false;
+    }
+    let mw = monitor_width as i64;
+    let mh = monitor_height as i64;
+    let ml = monitor_left as i64;
+    let mt = monitor_top as i64;
+    let w = (right as i64) - (left as i64);
+    let h = (bottom as i64) - (top as i64);
+    w >= mw * 99 / 100
+        && h >= mh * 99 / 100
+        && (left as i64) <= ml
+        && (top as i64) <= mt
+        && (left as i64) + w >= ml + mw
+        && (top as i64) + h >= mt + mh
+}
+
 /// Window-owning desktop apps that should never be mistaken for a game.
 fn is_excluded(exe: &str) -> bool {
     const EXCLUDED: &[&str] = &[
+        // Shell, taskbar and Bloop itself. TabTip is the touch keyboard and
+        // handwriting panel; its "Shell Handwriting Canvas" window is a
+        // borderless full-monitor overlay, not a game.
         "bloop", "explorer", "searchhost", "searchapp", "startmenuexperiencehost",
         "applicationframehost", "textinputhost", "shellexperiencehost", "systemsettings",
-        "taskmgr", "dwm", "brave", "chrome", "msedge", "firefox", "opera", "vivaldi",
-        "code", "opencode", "steam", "steamwebhelper", "steamservice", "discord", "spotify",
-        "vlc", "wmplayer", "music.ui", "microsoft.media.player", "gamebar", "gamebarftserver",
-        "xboxgamebar", "windowsterminal", "powershell", "pwsh", "cmd", "conhost", "notepad",
-        "msedgewebview2", "nvidia overlay", "overwolf", "epicgameslauncher", "riotclientservices",
-        "battle.net", "galaxyclient",
+        "taskmgr", "dwm", "lockapp", "widgets", "widgetservice", "msedgewebview2",
+        "tabtip", "tabtip32", "inputapp",
+        // Browsers
+        "brave", "chrome", "msedge", "firefox", "opera", "vivaldi", "arc", "zen", "tor",
+        // Editors and IDEs
+        "code", "code - insiders", "cursor", "windsurf", "zed", "fleet", "trae", "kiro",
+        "opencode", "devenv", "sublime_text", "notepad++", "notepad3", "atom", "eclipse",
+        "idea64", "clion64", "pycharm64", "webstorm64", "phpstorm64", "rider64", "goland64",
+        "datagrip64", "rubymine64", "rustrover64", "studio64", "androidstudio", "javaw", "java",
+        // Terminals and shells
+        "windowsterminal", "wt", "powershell", "pwsh", "cmd", "conhost", "mintty",
+        "alacritty", "wezterm", "hyper", "wsl", "ubuntu", "debian",
+        // Chat, calls and music
+        "steam", "steamwebhelper", "steamservice", "discord", "spotify", "telegram", "signal",
+        "whatsapp", "whatsapp.root", "slack", "ms-teams", "teams", "messenger", "zoom",
+        "skype", "wechat", "wxwork", "qq", "line", "viber",
+        "vlc", "wmplayer", "music.ui", "microsoft.media.player", "mpv", "potplayer",
+        "foobar2000", "itunes", "applemusic", "tidal", "obs64", "obs32", "streamlabs",
+        // Launchers and overlays
+        "gamebar", "gamebarftserver", "xboxgamebar", "nvidia overlay", "overwolf",
+        "epicgameslauncher", "riotclientservices", "battle.net", "galaxyclient",
+        // Office, PDF, notes and media tools
+        "notepad", "wordpad", "winword", "word", "excel", "powerpnt", "outlook", "olk",
+        "onenote", "msaccess", "thunderbird", "soffice", "wps", "et", "wpp", "wpspdf",
+        "acrord32", "acrobat", "sumatrapdf", "foxitpdfreader", "obsidian", "notion", "evernote",
+        "calculatorapp", "calculator", "snippingtool", "screenclippinghost", "photos",
+        "microsoft.photos", "photoapp", "mspaint", "paintdotnet", "photoshop", "illustrator",
+        "figma", "gimp", "krita", "inkscape", "blender", "postman", "insomnia",
+        "filezilla", "putty", "anydesk", "teamviewer", "everything", "listary",
     ];
     EXCLUDED.contains(&exe)
 }
@@ -416,6 +493,37 @@ mod tests {
         assert!(!looks_like_game_path(r"C:\Windows\explorer.exe"));
         assert_eq!(clean_name("  Path of Exile 2 ", "x"), "Path of Exile 2");
         assert_eq!(clean_name("   ", "game"), "game");
+    }
+
+    #[test]
+    fn fullscreen_requires_full_monitor_coverage() {
+        // Borderless game covering the whole 1920x1080 monitor.
+        assert!(covers_monitor(0, 0, 1920, 1080, 0, 0, 1920, 1080));
+        // Window rect may overhang by invisible DWM borders.
+        assert!(covers_monitor(-8, -8, 1928, 1088, 0, 0, 1920, 1080));
+        // Maximized desktop window stops at the 40px taskbar.
+        assert!(!covers_monitor(-8, -8, 1928, 1040, 0, 0, 1920, 1080));
+        // Windowed app.
+        assert!(!covers_monitor(100, 100, 1500, 900, 0, 0, 1920, 1080));
+        // Secondary monitor offset.
+        assert!(covers_monitor(1920, 0, 3840, 1080, 1920, 0, 1920, 1080));
+        assert!(!covers_monitor(0, 0, 1920, 1080, 1920, 0, 1920, 1080));
+        // Unknown monitor.
+        assert!(!covers_monitor(0, 0, 1920, 1080, 0, 0, 0, 0));
+    }
+
+    #[test]
+    fn desktop_apps_are_excluded() {
+        for exe in [
+            "code", "cursor", "windsurf", "whatsapp", "whatsapp.root", "slack", "chrome",
+            "msedge", "windowsterminal", "winword", "vlc", "explorer", "tabtip", "tabtip32",
+            "inputapp",
+        ] {
+            assert!(is_excluded(exe), "{exe} should be excluded");
+        }
+        assert!(!is_excluded("pathofexilesteam"));
+        assert!(!is_excluded("cs2"));
+        assert!(!is_excluded("eldenring"));
     }
 
     #[test]

@@ -127,7 +127,8 @@ export function useMediaArt(media: MediaInfo): MediaArt {
     const controller = new AbortController();
     void lookup(media, controller.signal).then((art) => {
       if (controller.signal.aborted) return;
-      cache.set(key, art);
+      // A failed lookup is not cached, so the next session can try again instead of sticking on EMPTY.
+      if (art.url || art.tint || art.label) cache.set(key, art);
       setState({ key, art });
     });
     return () => controller.abort();

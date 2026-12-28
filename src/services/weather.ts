@@ -302,7 +302,7 @@ interface ForecastResponse {
   };
 }
 
-/** Fetches current conditions and a five-day outlook. */
+/** Fetches current conditions and a seven-day outlook. */
 export async function loadWeather(location: string, signal: AbortSignal): Promise<WeatherData> {
   const requestedLocation = location.trim();
   let point: GeoPoint;
@@ -334,7 +334,7 @@ export async function loadWeather(location: string, signal: AbortSignal): Promis
     "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
   );
   url.searchParams.set("timezone", "auto");
-  url.searchParams.set("forecast_days", "5");
+  url.searchParams.set("forecast_days", "7");
   url.searchParams.set("temperature_unit", "celsius");
   url.searchParams.set("wind_speed_unit", "kmh");
 

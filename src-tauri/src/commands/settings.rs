@@ -24,14 +24,34 @@ pub fn update_settings(
     let previous = state.settings.lock().unwrap().clone();
 
     let startup_changed = next.launch_on_startup != previous.launch_on_startup;
+    let hotkey_changed = next.hotkey != previous.hotkey;
+
+    // Claim the new chord before touching disk or startup registration; a
+    // chord that is already taken is rejected and the old one stays active.
+    #[cfg(windows)]
+    if hotkey_changed {
+        if let Err(error) = crate::platform::hotkey::apply_label(&next.hotkey) {
+            return Err(error);
+        }
+    }
     if startup_changed {
-        startup::set_enabled(next.launch_on_startup)?;
+        if let Err(error) = startup::set_enabled(next.launch_on_startup) {
+            #[cfg(windows)]
+            if hotkey_changed {
+                let _ = crate::platform::hotkey::apply_label(&previous.hotkey);
+            }
+            return Err(error);
+        }
     }
     if let Err(error) = save_settings(&app, &next) {
-        // Keep the registry entry in sync with the settings that are actually
-        // stored if writing the settings file failed.
+        // Keep the registry entry and live hotkey in sync with the settings
+        // that are actually stored if writing the settings file failed.
         if startup_changed {
             let _ = startup::set_enabled(previous.launch_on_startup);
+        }
+        #[cfg(windows)]
+        if hotkey_changed {
+            let _ = crate::platform::hotkey::apply_label(&previous.hotkey);
         }
         return Err(error);
     }

@@ -1,152 +1,77 @@
-//! Google Calendar ICS fetching (local, keyless: uses the calendar's secret iCal URL).
+//! Opening meeting links (Teams, Zoom, Google Meet, Webex) in the default
+//! Windows handler. Calendar events themselves come from the configured ICS
+//! subscription link via `commands::outlook_calendar`.
 
-fn parse_url(raw: &str) -> Result<(String, u16, String, bool), String> {
+/// Upper bound for a calendar URL handed back to Windows to open.
+const MAX_OPEN_URL_CHARS: usize = 2048;
+
+/// Accepts only web links and mailto links so the shell opener cannot be
+/// pointed at local files, UNC paths or custom protocol handlers.
+fn validate_open_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
-    let normalized = if let Some(rest) = trimmed.strip_prefix("webcal://") {
-        format!("https://{rest}")
+    if trimmed.is_empty() {
+        return Err("There is no link to open.".into());
+    }
+    if trimmed.chars().count() > MAX_OPEN_URL_CHARS {
+        return Err("That link is too long to open.".into());
+    }
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("That link contains characters a browser cannot open.".into());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let web = lower.starts_with("https://") || lower.starts_with("http://");
+    if !web && !lower.starts_with("mailto:") {
+        return Err("Only http(s) meeting links and mailto links can be opened.".into());
+    }
+    if web {
+        let rest = trimmed.split_once("://").map(|(_, r)| r).unwrap_or("");
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if host.is_empty() || host.starts_with(':') || host.contains('@') {
+            return Err("That link has no valid host.".into());
+        }
+    }
+    Ok(trimmed.to_string())
+}
+
+#[cfg(windows)]
+fn open_external(target: &str) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let operation: Vec<u16> = "open\0".encode_utf16().collect();
+    let wide: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(operation.as_ptr()),
+            PCWSTR(wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecuteW returns a value greater than 32 on success; anything else
+    // is an error code (no association, missing file, access denied...).
+    if result.0 as isize > 32 {
+        Ok(())
     } else {
-        trimmed.to_string()
-    };
-    let (scheme, rest) = normalized
-        .split_once("://")
-        .ok_or_else(|| "That calendar link is not a full URL.".to_string())?;
-    let secure = match scheme.to_ascii_lowercase().as_str() {
-        "https" => true,
-        "http" => false,
-        _ => return Err("Use an https:// Google Calendar iCal link.".to_string()),
-    };
-    let (hostport, path) = match rest.find('/') {
-        Some(index) => (&rest[..index], &rest[index..]),
-        None => (rest, "/"),
-    };
-    if hostport.is_empty() || hostport.contains('@') || hostport.contains(' ') {
-        return Err("That calendar link has no valid host.".to_string());
-    }
-    let default_port = if secure { 443 } else { 80 };
-    let (host, port) = match hostport.rsplit_once(':') {
-        Some((h, p)) if !h.contains(']') => (
-            h.to_string(),
-            p.parse::<u16>().map_err(|_| "That calendar link has an invalid port.".to_string())?,
-        ),
-        _ => (hostport.to_string(), default_port),
-    };
-    if host.is_empty() {
-        return Err("That calendar link has no valid host.".to_string());
-    }
-    Ok((host, port, path.to_string(), secure))
-}
-#[cfg(windows)]
-fn fetch_ics(url: &str) -> Result<String, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Networking::WinHttp::*;
-    let (host, port, path, secure) = parse_url(url)?;
-    let agent: Vec<u16> = "Bloop/0.2\0".encode_utf16().collect();
-    let host_w: Vec<u16> = host.encode_utf16().chain(std::iter::once(0)).collect();
-    let path_w: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
-    let verb_w: Vec<u16> = "GET\0".encode_utf16().collect();
-    unsafe {
-        let session = WinHttpOpen(
-            PCWSTR(agent.as_ptr()),
-            WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-            PCWSTR::null(),
-            PCWSTR::null(),
-            0,
-        );
-        if session.is_null() {
-            return Err("Could not start a network session.".into());
-        }
-        let _ = WinHttpSetTimeouts(session, 8000, 8000, 8000, 15000);
-        let result = fetch_request(session, &host_w, port, &path_w, &verb_w, secure);
-        let _ = WinHttpCloseHandle(session);
-        result
+        Err("Windows could not find an app to open that link.".into())
     }
 }
-#[cfg(windows)]
-unsafe fn fetch_request(
-    session: *mut core::ffi::c_void,
-    host_w: &[u16],
-    port: u16,
-    path_w: &[u16],
-    verb_w: &[u16],
-    secure: bool,
-) -> Result<String, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Networking::WinHttp::*;
-    let connect = WinHttpConnect(session, PCWSTR(host_w.as_ptr()), port, 0);
-    if connect.is_null() {
-        return Err("Could not reach the calendar host.".into());
-    }
-    let flags = WINHTTP_OPEN_REQUEST_FLAGS(if secure { 0x0080_0000 } else { 0 });
-    let request = WinHttpOpenRequest(
-        connect,
-        PCWSTR(verb_w.as_ptr()),
-        PCWSTR(path_w.as_ptr()),
-        PCWSTR::null(),
-        PCWSTR::null(),
-        std::ptr::null(),
-        flags,
-    );
-    if request.is_null() {
-        let _ = WinHttpCloseHandle(connect);
-        return Err("Could not create the calendar request.".into());
-    }
-    let result = read_response(request);
-    let _ = WinHttpCloseHandle(request);
-    let _ = WinHttpCloseHandle(connect);
-    result
+
+#[cfg(not(windows))]
+fn open_external(_target: &str) -> Result<(), String> {
+    Err("Opening meeting links is only available on Windows.".into())
 }
-#[cfg(windows)]
-unsafe fn read_response(request: *mut core::ffi::c_void) -> Result<String, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Networking::WinHttp::*;
-    WinHttpSendRequest(request, None, None, 0, 0, 0)
-        .map_err(|_| "Could not send the calendar request.".to_string())?;
-    WinHttpReceiveResponse(request, std::ptr::null_mut())
-        .map_err(|_| "Google Calendar did not respond.".to_string())?;
-    let mut status: u32 = 0;
-    let mut status_len = 4u32;
-    let _ = WinHttpQueryHeaders(
-        request,
-        WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-        PCWSTR::null(),
-        Some(&mut status as *mut u32 as *mut core::ffi::c_void),
-        &mut status_len,
-        std::ptr::null_mut(),
-    );
-    if status != 200 {
-        return Err(format!("Google Calendar returned HTTP {status}. Check that the secret iCal link is still active."));
-    }
-    let mut bytes = Vec::new();
-    let mut buf = [0u8; 8192];
-    loop {
-        let mut read = 0u32;
-        let ok = WinHttpReadData(request, buf.as_mut_ptr() as *mut core::ffi::c_void, buf.len() as u32, &mut read);
-        if ok.is_err() || read == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buf[..read as usize]);
-        if bytes.len() > 2_000_000 {
-            break;
-        }
-    }
-    if bytes.is_empty() {
-        return Err("Google Calendar sent an empty calendar.".into());
-    }
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
-}
+
+/// Opens a meeting (Teams, Zoom, Meet, Webex) or mailto link in the default
+/// Windows handler. Used by the calendar's Join buttons and reminder toasts.
 #[tauri::command]
-pub async fn fetch_google_calendar(url: String) -> Result<String, String> {
-    #[cfg(windows)]
-    {
-        tauri::async_runtime::spawn_blocking(move || fetch_ics(&url))
-            .await
-            .map_err(|e| format!("calendar fetch failed: {e}"))?
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = url;
-        Err("Google Calendar sync is only available on Windows.".into())
-    }
+pub async fn open_calendar_url(url: String) -> Result<(), String> {
+    let target = validate_open_url(&url)?;
+    tauri::async_runtime::spawn_blocking(move || open_external(&target))
+        .await
+        .map_err(|e| format!("could not open the link: {e}"))?
 }
 
 #[cfg(test)]
@@ -154,16 +79,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_https_and_webcal_links() {
-        let (host, port, path, secure) =
-            parse_url("https://calendar.google.com/calendar/ical/abc/basic.ics").unwrap();
-        assert_eq!(host, "calendar.google.com");
-        assert_eq!(port, 443);
-        assert_eq!(path, "/calendar/ical/abc/basic.ics");
-        assert!(secure);
-        let (host, _, _, _) = parse_url("webcal://calendar.google.com/x.ics").unwrap();
-        assert_eq!(host, "calendar.google.com");
-        assert!(parse_url("ftp://example.com/x.ics").is_err());
-        assert!(parse_url("not a url").is_err());
+    fn open_url_validation_blocks_local_targets() {
+        assert!(validate_open_url("https://teams.microsoft.com/l/meetup-join/abc").is_ok());
+        assert!(validate_open_url("https://us02web.zoom.us/j/123?pwd=abc").is_ok());
+        assert!(validate_open_url("mailto:host@example.com").is_ok());
+        assert!(validate_open_url("").is_err());
+        assert!(validate_open_url("file:///C:/Windows/System32/cmd.exe").is_err());
+        assert!(validate_open_url("javascript:alert(1)").is_err());
+        assert!(validate_open_url("ms-msdt:/id").is_err());
+        assert!(validate_open_url("cmd.exe /c calc").is_err());
+        assert!(validate_open_url("https://teams.microsoft.com/join a meeting").is_err());
+        assert!(validate_open_url("https://").is_err());
     }
 }

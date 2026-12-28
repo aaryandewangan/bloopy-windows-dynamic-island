@@ -52,15 +52,36 @@ mod tests {
         let timer = crate::integrations::focus::FocusTimer::new();
         let started = timer.start("focus", 1).unwrap();
         assert!(started.running);
+        assert!(!started.paused);
         assert_eq!(started.remaining_secs, 60);
         let paused = timer.pause();
         assert!(!paused.running);
+        assert!(paused.paused);
         assert!(paused.remaining_secs > 0);
         let resumed = timer.resume();
         assert!(resumed.running);
+        assert!(!resumed.paused);
         let reset = timer.reset();
         assert_eq!(reset.remaining_secs, 60);
         assert!(!reset.running);
+        assert!(!reset.paused);
         assert!(timer.start("bogus", 25).is_err());
+    }
+
+    #[test]
+    fn focus_timer_resume_requires_a_pause() {
+        let timer = crate::integrations::focus::FocusTimer::new();
+        let idle_resume = timer.resume();
+        assert!(!idle_resume.running);
+        assert!(!idle_resume.paused);
+
+        let _ = timer.start("short", 1).unwrap();
+        let paused = timer.pause();
+        assert!(paused.paused);
+        let reset = timer.reset();
+        assert!(!reset.paused);
+        let resumed_after_reset = timer.resume();
+        assert!(!resumed_after_reset.running);
+        assert_eq!(resumed_after_reset.remaining_secs, 60);
     }
 }

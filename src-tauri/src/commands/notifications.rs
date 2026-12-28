@@ -1,40 +1,13 @@
 //! Commands for the Notifications page: click a notification to open its app.
 
-use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::core::state::AppState;
+use crate::integrations::app_logo::{exe_from_app_id, is_drive_path};
 use crate::integrations::notifications::{toast_id_from_entry, DismissRequest};
-
-/// Extracts a runnable executable path from Win32-style AppUserModelIds such
-/// as `{GUID}\C:\Program Files\App\app.exe`, a plain `C:\...\app.exe` path, or
-/// `{GUID}\WindowsPowerShell\v1.0\powershell.exe`.
-fn exe_from_app_id(app_id: &str) -> Option<String> {
-    let lower = app_id.to_ascii_lowercase();
-    let end = lower.find(".exe")? + 4;
-    let head = &app_id[..end];
-    let candidate = if let Some(colon) = head.find(":\\") {
-        head[colon.saturating_sub(1)..].to_string()
-    } else if let Some(brace) = head.rfind('}') {
-        let tail = &head[brace + 1..];
-        if tail.starts_with('\\') {
-            format!(
-                "{}{}",
-                std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()),
-                tail
-            )
-        } else {
-            tail.to_string()
-        }
-    } else {
-        head.to_string()
-    };
-    let candidate = candidate.trim_matches('"').to_string();
-    Path::new(&candidate).is_file().then_some(candidate)
-}
 
 /// How Bloop will launch the app that posted a notification.
 #[derive(Debug, PartialEq, Eq)]
@@ -56,12 +29,7 @@ fn launch_for_app_id(app_id: &str) -> Option<Launch> {
     }
     // A drive-letter path that is not a real executable is a stale Win32
     // AUMID; the shell namespace cannot resolve it either.
-    let bytes = app_id.as_bytes();
-    if bytes.len() >= 3
-        && bytes[0].is_ascii_alphabetic()
-        && bytes[1] == b':'
-        && bytes[2] == b'\\'
-    {
+    if is_drive_path(app_id) {
         return None;
     }
     // Plain AUMIDs and known-folder-relative Win32 AUMIDs (for example

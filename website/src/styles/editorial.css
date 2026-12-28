@@ -1,0 +1,221 @@
+main {
+  position: relative;
+  z-index: 1;
+}
+
+.btn-print {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 18px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper-bright);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), background 160ms ease;
+}
+.btn-print:hover {
+  background: #fffdf8;
+  box-shadow: 6px 6px 0 var(--ink);
+  transform: translate(-2px, -2px);
+}
+.btn-print:active {
+  box-shadow: 2px 2px 0 var(--ink);
+  transform: translate(2px, 2px);
+}
+.btn-print--orange {
+  background: var(--orange);
+}
+.btn-print--orange:hover {
+  background: #f65b35;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding-bottom: 2px;
+  border-bottom: 2px solid currentColor;
+  font-family: var(--display);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: color 150ms ease, gap 150ms ease;
+}
+.text-link:hover {
+  gap: 9px;
+  color: var(--orange-text);
+}
+.text-link--ink:hover {
+  color: var(--ink);
+}
+
+.scroll-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+.scroll-cue:hover {
+  color: var(--orange-text);
+  border-color: var(--orange-text);
+}
+
+/* Hero + masthead */
+.hero {
+  position: relative;
+  padding-top: clamp(18px, 2vw, 26px);
+}
+.masthead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.masthead__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--display);
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.masthead__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+.masthead__meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: clamp(0.64rem, 0.82vw, 0.78rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.masthead__time {
+  color: var(--orange-text);
+  font-weight: 700;
+}
+
+.hero__lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(300px, 0.68fr);
+  align-items: end;
+  gap: clamp(24px, 4vw, 64px);
+  margin-top: clamp(24px, 3.1vh, 38px);
+}
+.hero h1 {
+  max-width: 12ch;
+  font-size: clamp(2.95rem, 6.2vw, 6rem);
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.056em;
+}
+.hero__line {
+  display: block;
+}
+.hero h1 em {
+  font-style: normal;
+  color: var(--orange);
+}
+.hero__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-bottom: 4px;
+}
+.hero__intro {
+  max-width: 39ch;
+  font-size: clamp(0.95rem, 1.04vw, 1.04rem);
+  line-height: 1.56;
+  color: var(--ink);
+}
+.hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: clamp(20px, 2.6vw, 30px);
+}
+.hero__fine {
+  margin-top: 14px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@media (max-width: 980px) {
+  .hero__lead {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: 22px;
+    margin-top: 34px;
+  }
+  .hero h1 {
+    max-width: 13ch;
+    font-size: clamp(3.2rem, 10.2vw, 5.6rem);
+  }
+  .hero__side {
+    max-width: 560px;
+  }
+}
+@media (max-width: 760px) {
+  .masthead {
+    padding-top: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .hero__lead {
+    margin-top: 26px;
+    gap: 18px;
+  }
+  .hero h1 {
+    max-width: 12ch;
+    font-size: clamp(2.55rem, 12vw, 3.65rem);
+    line-height: 0.88;
+  }
+  .hero__intro {
+    font-size: 0.96rem;
+  }
+  .hero__actions {
+    gap: 14px 18px;
+    margin-top: 20px;
+  }
+  .hero__actions .btn-print {
+    flex: 1 1 auto;
+  }
+  .hero__fine {
+    margin-top: 12px;
+    font-size: 8.5px;
+  }
+}

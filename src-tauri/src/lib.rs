@@ -18,6 +18,7 @@ static TRAY_LOCK_ITEM: Mutex<Option<CheckMenuItem<Wry>>> = Mutex::new(None);
 mod behavior;
 mod commands;
 mod core;
+mod glass;
 mod integrations;
 mod island;
 mod platform;
@@ -58,10 +59,23 @@ pub fn run() {
                 .duration_since(UNIX_EPOCH)
                 .map(|elapsed| elapsed.as_nanos() as u64)
                 .unwrap_or(0x5EED);
+            let initial_hotkey = settings.hotkey.clone();
             let state = Arc::new(AppState::new(settings, seed));
             app.manage(state.clone());
 
             island::setup(&handle)?;
+            app.manage(glass::spawn(&handle)?);
+            #[cfg(windows)]
+            {
+                // Right-click does nothing anywhere: no WebView2 browser menu.
+                if let Some(window) = handle.get_webview_window(ISLAND_LABEL) {
+                    if let Err(error) = platform::windows::disable_default_context_menus(&window) {
+                        eprintln!("failed to disable WebView2 context menus: {error}");
+                    }
+                }
+                platform::native_drop::spawn(&handle);
+                platform::hotkey::spawn(&handle, &initial_hotkey);
+            }
             setup_tray(&handle)?;
             // A locked pill starts as a click-through overlay right away.
             island::apply_overlay_mode(&handle, &state);
@@ -87,6 +101,7 @@ pub fn run() {
             integrations::bluetooth::spawn_watcher(handle.clone(), state.clone());
             integrations::network::spawn_watcher(handle.clone(), state.clone());
             integrations::notifications::spawn_watcher(handle.clone(), state.clone());
+            commands::clipboard::spawn_watcher(handle.clone());
             integrations::battery::spawn_watcher(handle.clone(), state.clone());
             integrations::hardware::spawn_watcher(handle.clone(), state.clone());
             integrations::game::spawn_watcher(handle.clone(), state.clone());
@@ -114,17 +129,36 @@ pub fn run() {
             commands::notifications::unsnooze_notification,
             commands::fps::fps_capture_status,
             commands::fps::set_fps_capture,
+            commands::glass::set_liquid_glass,
             commands::settings::update_settings,
             commands::focus::focus_status,
             commands::focus::focus_start,
             commands::focus::focus_pause,
             commands::focus::focus_resume,
             commands::focus::focus_reset,
+            commands::focus_sound::import_focus_sound,
+            commands::focus_sound::load_focus_sound,
+            commands::focus_sound::remove_focus_sound,
             commands::store::store_list,
             commands::store::store_add_files,
             commands::store::store_remove,
             commands::store::store_drag_out,
-            commands::calendar::fetch_google_calendar,
+            commands::store::store_save_text,
+            commands::convert::store_convert,
+            commands::compress::store_compress,
+            commands::transfer::store_transfer_start,
+            commands::transfer::store_transfer_status,
+            commands::transfer::store_transfer_stop,
+            commands::clipboard::clipboard_get_text,
+            commands::clipboard::clipboard_set_text,
+            commands::clipboard::clipboard_list,
+            commands::clipboard::clipboard_remove,
+            commands::clipboard::clipboard_clear,
+            commands::clipboard::clipboard_restore,
+            commands::clipboard::clipboard_save_to_shelf,
+            commands::clipboard::clipboard_drag_out,
+            commands::calendar::open_calendar_url,
+            commands::outlook_calendar::outlook_calendar_events,
             commands::extras::audio_outputs,
             commands::extras::set_audio_output,
             commands::extras::radios_status,
@@ -140,6 +174,14 @@ pub fn run() {
                 // configuring the window (later style writes would undo it).
                 let state = app.state::<Arc<AppState>>();
                 island::apply_overlay_mode(app, &state);
+            }
+            if let RunEvent::Exit = event {
+                commands::transfer::stop_all();
+                #[cfg(windows)]
+                {
+                    platform::hotkey::shutdown();
+                    platform::native_drop::revoke_all();
+                }
             }
             if let RunEvent::WindowEvent {
                 label,

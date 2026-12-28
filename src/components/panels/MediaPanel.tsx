@@ -40,7 +40,7 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** Friendly source name for the TwoCode-style player header. */
+/** Friendly source name for the Bloop-style player header. */
 function prettySource(source: string, platform: string | null): string {
   if (platform) return platform;
   const raw = source || "";
@@ -112,21 +112,21 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
       .finally(() => setOutputBusy(false));
   };
 
-  const twoCode = (settings.ui_style ?? "twocode") === "twocode";
-  if (twoCode) {
+  const bloop = (settings.ui_style ?? "bloop") === "bloop";
+  if (bloop) {
     const shortDate = `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][now.getDay()]} ${now.getDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][now.getMonth()]}`;
     const source = prettySource(media.source_app, art.label);
     const tint = art.tint || "#9c3f63";
     const style = {
-      "--tc-tint": tint,
-      ...(art.url ? { "--tc-art": `url("${art.url}")` } : {}),
+      "--bloop-tint": tint,
+      ...(art.url ? { "--bloop-art": `url("${art.url}")` } : {}),
     } as CSSProperties;
     const remaining = Math.max(0, media.duration_ms - position);
     return (
-      <div className="view view--media view--tc-music">
-        <div className="tc-music" style={style}>
-          <div className="tc-music__top">
-            <span className="tc-music__source">
+      <div className="view view--media view--bloop-music">
+        <div className="bloop-music" style={style}>
+          <div className="bloop-music__top">
+            <span className="bloop-music__source">
               {source}
               {currentOutput ? (
                 <>
@@ -135,10 +135,10 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                 </>
               ) : null}
             </span>
-            <span className="tc-music__clock">
+            <span className="bloop-music__clock">
               {shortDate} <b>{clock}</b>
             </span>
-            <span className="tc-music__eq" data-playing={playing} aria-hidden="true">
+            <span className="bloop-music__eq" data-playing={playing} aria-hidden="true">
               <i />
               <i />
               <i />
@@ -146,37 +146,37 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
             </span>
           </div>
 
-          <div className="tc-music__body">
-            <section className="tc-player" aria-label="Now playing">
-              <div className="tc-track-row">
-                <div className="tc-art" data-has-art={Boolean(art.url)} data-playing={playing}>
+          <div className="bloop-music__body">
+            <section className="bloop-player" aria-label="Now playing">
+              <div className="bloop-track-row">
+                <div className="bloop-art" data-has-art={Boolean(art.url)} data-playing={playing}>
                   {art.url ? <img src={art.url} alt="" /> : <Icon name="media" size={34} />}
                 </div>
-                <div className="tc-track">
-                  <div className="tc-track__title">{hasTrack ? media.title : "Nothing playing"}</div>
-                  <div className="tc-track__artist">
+                <div className="bloop-track">
+                  <div className="bloop-track__title">{hasTrack ? media.title : "Nothing playing"}</div>
+                  <div className="bloop-track__artist">
                     {hasTrack ? media.artist || "Unknown artist" : "Start a track anywhere"}
                   </div>
-                  <div className="tc-track__viz" aria-hidden={false}>
+                  <div className="bloop-track__viz" aria-hidden={false}>
                     <AudioVisualizer />
                   </div>
                 </div>
               </div>
 
-              <div className="tc-seek">
-                <span className="tc-seek__time">{hasTrack ? formatClockMs(position) : "0:00"}</span>
-                <span className="tc-seek__bar">
+              <div className="bloop-seek">
+                <span className="bloop-seek__time">{hasTrack ? formatClockMs(position) : "0:00"}</span>
+                <span className="bloop-seek__bar">
                   <span style={{ width: `${playing || position > 0 ? progress : 0}%` }} />
                 </span>
-                <span className="tc-seek__time tc-seek__time--end">
+                <span className="bloop-seek__time bloop-seek__time--end">
                   {hasTrack && media.duration_ms > 0 ? `-${formatClockMs(remaining)}` : "-:--"}
                 </span>
               </div>
 
-              <div className="tc-controls" role="group" aria-label="Playback controls">
+              <div className="bloop-controls" role="group" aria-label="Playback controls">
                 <button
                   type="button"
-                  className="tc-ctrl"
+                  className="bloop-ctrl"
                   aria-label="Previous track"
                   disabled={!hasTrack}
                   onClick={() => onControl("prev")}
@@ -185,7 +185,7 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                 </button>
                 <button
                   type="button"
-                  className="tc-ctrl tc-ctrl--primary"
+                  className="bloop-ctrl bloop-ctrl--primary"
                   aria-label={playing ? "Pause" : "Play"}
                   disabled={!hasTrack}
                   onClick={() => onControl("toggle")}
@@ -194,7 +194,7 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                 </button>
                 <button
                   type="button"
-                  className="tc-ctrl"
+                  className="bloop-ctrl"
                   aria-label="Next track"
                   disabled={!hasTrack}
                   onClick={() => onControl("next")}
@@ -203,7 +203,7 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                 </button>
                 <button
                   type="button"
-                  className="tc-ctrl tc-ctrl--chip"
+                  className="bloop-ctrl bloop-ctrl--chip"
                   data-active={media.repeat === "track" || media.repeat === "list"}
                   aria-pressed={media.repeat === "track" || media.repeat === "list"}
                   aria-label={media.repeat === "track" || media.repeat === "list" ? "Turn repeat off" : "Repeat"}
@@ -215,8 +215,8 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                 </button>
               </div>
 
-              <div className="tc-player__tools">
-                <label className="tc-output" title={outputError ?? "Switch audio output"}>
+              <div className="bloop-player__tools">
+                <label className="bloop-output" title={outputError ?? "Switch audio output"}>
                   <Icon name="speaker" size={12} />
                   <select
                     value={currentOutput?.id ?? ""}
@@ -232,7 +232,7 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                     ))}
                   </select>
                 </label>
-                <div className="tc-sync" role="group" aria-label="Lyrics timing">
+                <div className="bloop-sync" role="group" aria-label="Lyrics timing">
                   <button
                     type="button"
                     aria-label="Lyrics earlier by 0.25 seconds"
@@ -244,7 +244,7 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                   </button>
                   <button
                     type="button"
-                    className="tc-sync__val"
+                    className="bloop-sync__val"
                     data-shifted={lyricsOffset !== 0}
                     aria-label="Reset lyrics offset"
                     title={lyricsOffset === 0 ? "Lyrics are in sync" : "Click to reset offset"}
@@ -269,28 +269,28 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
               </div>
             </section>
 
-            <section className="tc-lyrics" aria-label="Live lyrics">
+            <section className="bloop-lyrics" aria-label="Live lyrics">
               {!hasTrack ? (
-                <div className="tc-lyrics__empty">
+                <div className="bloop-lyrics__empty">
                   <strong>Nothing playing</strong>
                   <span>Play a track and its synced lyrics appear here, line by line.</span>
                 </div>
               ) : lyrics.status === "loading" ? (
-                <div className="tc-lyrics__empty">
+                <div className="bloop-lyrics__empty">
                   <span className="spinner" aria-hidden="true" />
                   <strong>Looking up lyrics…</strong>
                   <span>Searching LRCLIB for this track.</span>
                 </div>
               ) : lyrics.status === "error" ? (
-                <div className="tc-lyrics__empty">
+                <div className="bloop-lyrics__empty">
                   <strong>Lyrics unavailable</strong>
                   <span>{lyrics.error}</span>
-                  <button type="button" className="tc-ctrl tc-ctrl--chip" onClick={lyrics.reload}>
+                  <button type="button" className="bloop-ctrl bloop-ctrl--chip" onClick={lyrics.reload}>
                     <Icon name="refresh" size={13} /> Try again
                   </button>
                 </div>
               ) : result?.kind === "none" ? (
-                <div className="tc-lyrics__empty">
+                <div className="bloop-lyrics__empty">
                   <strong>{result.instrumental ? "Instrumental track" : "No lyrics found"}</strong>
                   <span>
                     {result.instrumental
@@ -299,16 +299,16 @@ export function MediaPanel({ command, media, eye, settings, onSettings, onContro
                   </span>
                 </div>
               ) : result?.kind === "plain" ? (
-                <div className="tc-lyrics__plain">{result.plain}</div>
+                <div className="bloop-lyrics__plain">{result.plain}</div>
               ) : (
-                <div className="tc-lyrics__scroll">
+                <div className="bloop-lyrics__scroll">
                   {lines.map((line, index) => {
                     const active = index === activeIndex;
                     return (
                       <p
                         key={`${line.timeMs}-${index}`}
                         ref={active ? activeRef : undefined}
-                        className={`tc-lyric${active ? " tc-lyric--active" : ""}${index < activeIndex ? " tc-lyric--past" : ""}`}
+                        className={`bloop-lyric${active ? " bloop-lyric--active" : ""}${index < activeIndex ? " bloop-lyric--past" : ""}`}
                       >
                         {line.text}
                       </p>
