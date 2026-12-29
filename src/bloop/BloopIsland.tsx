@@ -14,6 +14,7 @@ import { EyeTrackingProvider, Orb } from "./Orb";
 import { BloopIcon } from "./icons";
 import { NotificationLogo } from "./NotificationLogo";
 import { BloopPanel, type BloopTabId } from "./BloopPanel";
+import { BloopTutorial } from "./BloopTutorial";
 import "./bloop.css";
 
 const MINI_WIDTH = 128;
@@ -88,7 +89,7 @@ function notchGeometry(width: number, height: number, spike: number, radius: num
 
 export function BloopIsland() {
   const b = useBloop();
-  const { expanded, focusLossTick, media, settings, command, weather, focus, game, hardware, hardwareHistory, devices, battery, notification, subscribeEye, toggle, hover, setBlurHold, setMicMuted, updateSettings, focusPause, focusResume, focusReset } = b;
+  const { expanded, focusLossTick, media, settings, command, weather, focus, game, hardware, hardwareHistory, devices, battery, notification, ready, subscribeEye, toggle, hover, setBlurHold, setMicMuted, updateSettings, focusPause, focusResume, focusReset } = b;
   const roundedLook = settings.ui_style === "bloop";
   const now = useNow(1000);
   const art = useMediaArt(media);
@@ -145,6 +146,9 @@ export function BloopIsland() {
   const [moving, setMoving] = useState(false);
   const [timerBusy, setTimerBusy] = useState(false);
   const [openTab, setOpenTab] = useState<BloopTabId>("home");
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialReplay, setTutorialReplay] = useState(false);
+  const onboardingAutoOpenedRef = useRef(false);
   // The latest notification to pop the stage-1 pill for; cleared by its own
   // timeout, by expanding the island, or when a newer notification replaces it.
   const [notice, setNotice] = useState<NotificationPing | null>(null);
@@ -153,6 +157,25 @@ export function BloopIsland() {
   const tabRef = useRef(openTab);
   expandedRef.current = expanded;
   tabRef.current = openTab;
+  const showFirstRun = ready && !IS_MOCK && !settings.onboarding_completed;
+  // First run opens the island once with the tour; collapsing it keeps the
+  // tour open so the next expansion picks up where the user left off.
+  useEffect(() => {
+    if (!showFirstRun || onboardingAutoOpenedRef.current) return;
+    onboardingAutoOpenedRef.current = true;
+    setTutorialReplay(false);
+    setTutorialOpen(true);
+    if (!expandedRef.current) toggle();
+  }, [showFirstRun, toggle]);
+  const playTutorial = useCallback(() => {
+    setTutorialReplay(true);
+    setTutorialOpen(true);
+    if (!expandedRef.current) toggle();
+  }, [toggle]);
+  const finishTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    if (!settings.onboarding_completed) void updateSettings({ onboarding_completed: true });
+  }, [settings.onboarding_completed, updateSettings]);
   const compactLocked = settings.compact_locked && !expanded;
   // Revealed minimized surfaces: pointer hover, the linger after leaving, or
   // Stay visible / pinned. The game HUD is a revealed surface too, so even a
@@ -729,7 +752,17 @@ export function BloopIsland() {
           </div>
           {expanded && (
             <div className="bloop-expanded">
-              <BloopPanel b={b} tab={openTab} onTabChange={setOpenTab} />
+              {tutorialOpen ? (
+                <BloopTutorial
+                  settings={settings}
+                  updateSettings={updateSettings}
+                  setBlurHold={setBlurHold}
+                  isReplay={tutorialReplay}
+                  onDone={finishTutorial}
+                />
+              ) : (
+                <BloopPanel b={b} tab={openTab} onTabChange={setOpenTab} onPlayTutorial={playTutorial} />
+              )}
             </div>
           )}
         </div>

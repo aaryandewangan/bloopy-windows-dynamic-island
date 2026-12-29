@@ -20,9 +20,11 @@ fixes are also published online at
 and
 <https://aaryandewangan.github.io/bloopy-windows-dynamic-island/support.html>.
 
-**First run:** Bloop opens a short welcome where you pick your city, accent and
-surface style and can enable notifications and optional FPS capture. Only one
-copy runs per Windows session; launching again simply exits.
+**First run:** Bloop opens a short guided tour covering the island tabs,
+controls, the game HUD, alerts and setup (city, temperature unit and launch on
+startup). It can be replayed any time from **Settings > Tutorial > Play
+tutorial** without resetting your settings. Only one copy runs per Windows
+session; launching again simply exits.
 
 ## Screenshots
 
@@ -300,9 +302,9 @@ users need no Developer Mode, no setup script and no certificate — only the
 one-time "Allow" prompt for notification access. The Store re-signs MSIX
 submissions for free, so no code-signing certificate purchase is needed.
 
-The 3.0.0.0 MSIX can be built locally with the Windows SDK `makeappx.exe`
+The 3.0.1.0 MSIX can be built locally with the Windows SDK `makeappx.exe`
 from the Partner Center identity
-(`packaging\store\out\Bloop_3.0.0.0_x64.msix`, git-ignored); it is **not yet
+(`packaging\store\out\Bloop_3.0.1.0_x64.msix`, git-ignored); it is **not yet
 built, uploaded or certified** in Partner Center. The manifest template,
 `make-store-msix.ps1` pack script, submission checklist and step-by-step
 Partner Center instructions are in
@@ -416,7 +418,7 @@ These are honest gaps, not hidden placeholders:
   capability and the user has allowed notification access. Locally that means
   `notifications-setup.cmd` plus Developer Mode (sparse package, per user,
   points at `release\`). For everyone else it means installing the Microsoft
-  Store build. The 3.0.0.0 MSIX is ready to build with the real `makeappx.exe`
+  Store build. The 3.0.1.0 MSIX is ready to build with the real `makeappx.exe`
   and the reserved Partner Center identity, but it has **not been uploaded or
   certified** in Partner Center yet; until it is published, the portable and
   installer builds are the public downloads.
@@ -459,8 +461,8 @@ These are honest gaps, not hidden placeholders:
   tray option to move it to another monitor.
 - **Public build still unsigned; Store package pending.** `build.cmd` produces
   a portable `release\Bloop.exe` (`--no-bundle`), so SmartScreen may warn. The
-  unsigned Store MSIX is built locally from the 3.0.0.0 manifest
-  (`packaging\store\out\Bloop_3.0.0.0_x64.msix`) and is waiting for Partner
+  unsigned Store MSIX is built locally from the 3.0.1.0 manifest
+  (`packaging\store\out\Bloop_3.0.1.0_x64.msix`) and is waiting for Partner
   Center upload and certification. The packaged `StartupTask` branch in
   `integrations/startup.rs` (used by an MSIX install) is written but has only
   been exercised through its Run-key fallback in unpackaged and sparse-identity

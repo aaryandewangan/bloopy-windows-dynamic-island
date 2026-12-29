@@ -7,6 +7,13 @@
 //! reads `fps/status.json`; an elevated `Bloop.exe --fps-helper` (installed
 //! once as a logon scheduled task with highest privileges) runs PresentMon
 //! for that process and keeps `status.json` up to date.
+//!
+//! Portable builds register the task against `Bloop.exe` directly. Microsoft
+//! Store installs live in a versioned `WindowsApps\<PackageFullName>\` folder
+//! that changes on every update, so those register the same fixed system
+//! `powershell.exe` task instead: its inline command resolves the installed
+//! package by family name at each logon and starts that copy's
+//! `Bloop.exe --fps-helper`. No user-writable executable is ever run elevated.
 
 use std::fs;
 use std::io::{BufRead, BufReader};
@@ -23,6 +30,8 @@ use tauri::{AppHandle, Emitter};
 
 use crate::core::state::AppState;
 use crate::integrations::hardware::HARDWARE_EVENT;
+#[cfg(windows)]
+use crate::platform::package;
 
 const TASK_NAME: &str = "BloopFpsHelper";
 const SESSION_NAME: &str = "BloopFps";
@@ -305,8 +314,49 @@ impl Capture {
     }
 }
 
+/// The Store launcher task runs a short-lived PowerShell wrapper, so Task
+/// Scheduler's own `MultipleInstances IgnoreNew` only deduplicates the wrapper.
+/// This session-local mutex is what keeps a second helper from stacking.
+#[cfg(windows)]
+fn acquire_helper_instance() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows::Win32::System::Threading::CreateMutexW;
+
+    const HELPER_MUTEX: &str = "Local\\Bloop.Fps.Helper";
+    let wide: Vec<u16> = HELPER_MUTEX.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide` is NUL-terminated and outlives the call.
+    match unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) } {
+        Ok(handle) => {
+            // SAFETY: querying the error of the CreateMutexW call just made.
+            let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
+            if already_exists {
+                // SAFETY: `handle` came from CreateMutexW above.
+                unsafe {
+                    let _ = CloseHandle(handle);
+                }
+                false
+            } else {
+                // Kernel handles are not RAII; keep it open until process exit.
+                let _ = handle;
+                true
+            }
+        }
+        // If the mutex cannot be created, run rather than silently doing nothing.
+        Err(_) => true,
+    }
+}
+
+#[cfg(not(windows))]
+fn acquire_helper_instance() -> bool {
+    true
+}
+
 /// Entry point for `Bloop.exe --fps-helper` (runs elevated via Task Scheduler).
 pub fn run_helper() {
+    if !acquire_helper_instance() {
+        return;
+    }
     use std::time::Instant;
     let mut current: Option<String> = None;
     let mut capture: Option<Capture> = None;
@@ -530,17 +580,98 @@ fn normalize_exe_path(path: &str) -> String {
     p.replace('/', "\\").trim_end_matches('\\').to_ascii_lowercase()
 }
 
-fn task_matches_current_exe(task_command: &str) -> bool {
-    let Ok(current) = std::env::current_exe() else {
-        return true;
-    };
-    normalize_exe_path(&current.to_string_lossy()) == normalize_exe_path(task_command)
+/// What the registered task looks like: executable plus its argument string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TaskAction {
+    execute: String,
+    arguments: String,
 }
 
-fn query_task_executable() -> Option<String> {
+/// How the helper task should be registered for this install kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum HelperTask {
+    /// Portable build: the task runs this exact `Bloop.exe --fps-helper`.
+    Direct { exe: String },
+    /// Store/MSIX build: a fixed system PowerShell resolves the installed
+    /// package by family name at every logon, so Store updates never stale it.
+    Packaged { family: String, powershell: String },
+}
+
+fn powershell_path() -> String {
+    let root = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn packaged_command_body(family: &str) -> String {
+    format!(
+        "$ErrorActionPreference='Stop'; \
+         $loc=(Get-AppxPackage -FamilyName '{family}' | Select-Object -First 1).InstallLocation; \
+         if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'Bloop.exe'))) {{ \
+         & (Join-Path $loc 'Bloop.exe') --fps-helper }}"
+    )
+}
+
+fn packaged_task_arguments(family: &str) -> String {
+    format!(
+        "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"{}\"",
+        packaged_command_body(family)
+    )
+}
+
+fn current_helper_task() -> Option<HelperTask> {
+    #[cfg(windows)]
+    if let Some(family) = package::current_family_name() {
+        return Some(HelperTask::Packaged {
+            family,
+            powershell: powershell_path(),
+        });
+    }
+    let exe = std::env::current_exe().ok()?;
+    Some(HelperTask::Direct {
+        exe: exe.to_string_lossy().into_owned(),
+    })
+}
+
+/// True when a registered task action launches the helper for this install.
+fn task_matches(action: &TaskAction, expected: &HelperTask) -> bool {
+    match expected {
+        HelperTask::Direct { exe } => {
+            normalize_exe_path(&action.execute) == normalize_exe_path(exe)
+                && action
+                    .arguments
+                    .split_whitespace()
+                    .any(|arg| arg == "--fps-helper")
+        }
+        HelperTask::Packaged { family, powershell } => {
+            normalize_exe_path(&action.execute) == normalize_exe_path(powershell)
+                && action
+                    .arguments
+                    .contains(&format!("-FamilyName '{family}'"))
+                && action.arguments.contains("'Bloop.exe'")
+                && action.arguments.contains("--fps-helper")
+        }
+    }
+}
+
+fn parse_task_action(stdout: &str) -> Option<TaskAction> {
+    let mut lines = stdout.lines().map(str::trim).filter(|line| !line.is_empty());
+    let execute = lines.next()?.to_string();
+    let arguments = lines.collect::<Vec<_>>().join(" ");
+    Some(TaskAction {
+        execute,
+        arguments,
+    })
+}
+
+fn query_task_action() -> Option<TaskAction> {
     let script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
-        (Get-ScheduledTask -TaskName 'BloopFpsHelper' -ErrorAction SilentlyContinue) \
-        .Actions | ForEach-Object { $_.Execute }";
+        $a = @((Get-ScheduledTask -TaskName 'BloopFpsHelper' -ErrorAction SilentlyContinue).Actions) \
+        | Select-Object -First 1; \
+        if ($a) { $a.Execute; $a.Arguments }";
     let output = Command::new("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(0x0800_0000)
@@ -549,33 +680,77 @@ fn query_task_executable() -> Option<String> {
     if !output.status.success() {
         return None;
     }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .map(str::to_string)
+    parse_task_action(&String::from_utf8_lossy(&output.stdout))
+}
+
+static TASK_ACTION_CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<TaskAction>)>> =
+    std::sync::Mutex::new(None);
+
+fn invalidate_task_cache() {
+    if let Ok(mut cache) = TASK_ACTION_CACHE.lock() {
+        *cache = None;
+    }
 }
 
 fn task_is_stale(installed: bool) -> bool {
     if !installed {
         return false;
     }
-    static CACHE: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> =
-        std::sync::Mutex::new(None);
+    let Some(expected) = current_helper_task() else {
+        return false;
+    };
     let now = std::time::Instant::now();
-    let Ok(mut cache) = CACHE.lock() else {
+    let Ok(mut cache) = TASK_ACTION_CACHE.lock() else {
         return false;
     };
     let expired = cache
         .as_ref()
         .map_or(true, |(at, _)| now.duration_since(*at) >= Duration::from_secs(10));
     if expired {
-        *cache = Some((now, query_task_executable()));
+        *cache = Some((now, query_task_action()));
     }
     match &*cache {
-        Some((_, Some(command))) => !task_matches_current_exe(command),
+        Some((_, Some(action))) => !task_matches(action, &expected),
         _ => false,
     }
+}
+
+/// Elevated setup script that registers the logon task and starts it now.
+fn enable_script(expected: &HelperTask) -> String {
+    let action_line = match expected {
+        HelperTask::Direct { exe } => {
+            let exe = exe.replace('\'', "''");
+            format!(
+                "$exe='{exe}'\n\
+                 $action=New-ScheduledTaskAction -Execute $exe -Argument '--fps-helper'\n"
+            )
+        }
+        HelperTask::Packaged { family, powershell } => {
+            if !package::is_valid_family_name(family) {
+                return String::new();
+            }
+            let ps = powershell.replace('\'', "''");
+            let args = packaged_task_arguments(family);
+            format!(
+                "$ps='{ps}'\n\
+                 $taskArgs=@'\n\
+                 {args}\n\
+                 '@\n\
+                 $taskArgs=$taskArgs.Trim()\n\
+                 $action=New-ScheduledTaskAction -Execute $ps -Argument $taskArgs\n"
+            )
+        }
+    };
+    format!(
+        "$ErrorActionPreference='Stop'\n\
+         {action_line}\
+         $user=\"$env:USERDOMAIN\\$env:USERNAME\"\n\
+         $trigger=New-ScheduledTaskTrigger -AtLogOn -User $user\n\
+         $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest\n\
+         $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew\n\
+         Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null\n\
+         Start-ScheduledTask -TaskName '{TASK_NAME}'\n"
+    )
 }
 
 /// Current capture state for the Settings UI.
@@ -595,21 +770,25 @@ pub fn capture_status() -> FpsCaptureStatus {
     }
 }
 
-fn run_elevated_ps1(name: &str, script: &str) -> Result<(), String> {
-    let dir = fps_dir();
-    let _ = fs::create_dir_all(&dir);
-    let file = dir.join(name);
-    fs::write(&file, script).map_err(|e| format!("could not write setup script: {e}"))?;
-    let path = file.to_string_lossy().replace('\'', "''");
+fn run_elevated_ps1(script: &str) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+
+    // Pass the fixed setup script as -EncodedCommand instead of writing a
+    // user-writable .ps1 under %LOCALAPPDATA% and asking elevated PowerShell
+    // to run it, which an unprivileged process could swap between write and run.
+    let utf16: Vec<u8> = script
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    let encoded = BASE64.encode(utf16);
     let command = format!(
-        "$ErrorActionPreference='Stop'; Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','{path}'"
+        "$ErrorActionPreference='Stop'; Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-EncodedCommand','{encoded}'"
     );
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &command])
         .stdin(Stdio::null())
         .output()
         .map_err(|e| format!("could not start elevation prompt: {e}"))?;
-    let _ = fs::remove_file(&file);
     if output.status.success() {
         Ok(())
     } else {
@@ -620,21 +799,26 @@ fn run_elevated_ps1(name: &str, script: &str) -> Result<(), String> {
 
 /// Registers the logon helper task (one UAC prompt) and starts it now.
 pub fn enable_capture() -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| format!("could not locate Bloop.exe: {e}"))?;
-    let exe = exe.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "$ErrorActionPreference='Stop'\n\
-         $exe='{exe}'\n\
-         $user=\"$env:USERDOMAIN\\$env:USERNAME\"\n\
-         $action=New-ScheduledTaskAction -Execute $exe -Argument '--fps-helper'\n\
-         $trigger=New-ScheduledTaskTrigger -AtLogOn -User $user\n\
-         $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest\n\
-         $settings=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew\n\
-         Register-ScheduledTask -TaskName '{TASK_NAME}' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null\n\
-         Start-ScheduledTask -TaskName '{TASK_NAME}'\n"
-    );
-    run_elevated_ps1("bloop-fps-enable.ps1", &script)?;
-    if helper_installed() { Ok(()) } else { Err("FPS capture task was not registered".into()) }
+    let expected = current_helper_task()
+        .ok_or_else(|| "could not locate Bloop.exe or its package identity".to_string())?;
+    let script = enable_script(&expected);
+    if script.is_empty() {
+        return Err("the package family name is not valid".into());
+    }
+    // Ask any helper left over from before an update/stale registration to
+    // stop first, so the newly started helper is the only one running.
+    let _ = fs::write(fps_dir().join("request.txt"), "__exit__");
+    if helper_installed() {
+        thread::sleep(Duration::from_millis(600));
+    }
+    run_elevated_ps1(&script)?;
+    invalidate_task_cache();
+    if helper_installed() {
+        write_request(None);
+        Ok(())
+    } else {
+        Err("FPS capture task was not registered".into())
+    }
 }
 
 /// Stops the helper and removes its logon task (one UAC prompt if installed).
@@ -648,7 +832,8 @@ pub fn disable_capture() -> Result<(), String> {
             "$ErrorActionPreference='SilentlyContinue'\n\
              Unregister-ScheduledTask -TaskName '{TASK_NAME}' -Confirm:$false\n"
         );
-        let result = run_elevated_ps1("bloop-fps-disable.ps1", &script);
+        let result = run_elevated_ps1(&script);
+        invalidate_task_cache();
         write_request(None);
         result?;
     } else {
@@ -695,5 +880,120 @@ mod tests {
             normalize_exe_path(r"C:\Program Files\WindowsApps\App_1\Bloop.exe"),
             normalize_exe_path(r"C:\Program Files\WindowsApps\App_2\Bloop.exe")
         );
+    }
+
+    #[test]
+    fn packaged_launcher_resolves_the_installed_package_not_a_fixed_path() {
+        let family = "Bloopy.Bloop-WindowsDynamicIsland_e5985f277cae";
+        let args = packaged_task_arguments(family);
+        assert!(args.contains("-WindowStyle Hidden"));
+        assert!(args.contains(&format!("-FamilyName '{family}'")));
+        assert!(args.contains("Get-AppxPackage"));
+        assert!(args.contains("'Bloop.exe'"));
+        assert!(args.contains("--fps-helper"));
+        assert!(!args.contains("WindowsApps"));
+        assert!(args.contains("{ & (Join-Path $loc 'Bloop.exe') --fps-helper }"));
+    }
+
+    #[test]
+    fn packaged_task_matches_only_the_fixed_powershell_launcher() {
+        let family = "Bloopy.Bloop-WindowsDynamicIsland_e5985f277cae".to_string();
+        let expected = HelperTask::Packaged {
+            family: family.clone(),
+            powershell: r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".to_string(),
+        };
+        let good = TaskAction {
+            execute: r"c:\windows\system32\windowspowershell\v1.0\powershell.exe".to_string(),
+            arguments: packaged_task_arguments(&family),
+        };
+        assert!(task_matches(&good, &expected));
+
+        // A direct task left over from a previous version points inside the
+        // old versioned WindowsApps folder and must be offered for refresh.
+        let old_direct = TaskAction {
+            execute: r"C:\Program Files\WindowsApps\Bloopy.Bloop-WindowsDynamicIsland_3.0.0.0_x64__e5985f277cae\Bloop.exe".to_string(),
+            arguments: "--fps-helper".to_string(),
+        };
+        assert!(!task_matches(&old_direct, &expected));
+
+        // A launcher resolving some other package family is stale too.
+        let other_family = TaskAction {
+            execute: expected_powershell(&expected),
+            arguments: packaged_task_arguments("Other.App_abc123"),
+        };
+        assert!(!task_matches(&other_family, &expected));
+
+        // A launcher missing the expected command marker is not trusted.
+        let truncated = TaskAction {
+            execute: expected_powershell(&expected),
+            arguments: format!("-FamilyName '{family}'"),
+        };
+        assert!(!task_matches(&truncated, &expected));
+
+        // The earlier portable-style check ignored arguments; the direct
+        // target requires `--fps-helper` to be present.
+        let direct = HelperTask::Direct {
+            exe: r"C:\Apps\Bloop\Bloop.exe".to_string(),
+        };
+        assert!(task_matches(
+            &TaskAction {
+                execute: r"C:\Apps\Bloop\Bloop.exe".to_string(),
+                arguments: "--fps-helper".to_string(),
+            },
+            &direct
+        ));
+        assert!(!task_matches(
+            &TaskAction {
+                execute: r"C:\Apps\Bloop\Bloop.exe".to_string(),
+                arguments: String::new(),
+            },
+            &direct
+        ));
+        assert!(!task_matches(
+            &TaskAction {
+                execute: r"C:\Apps\Bloop-old\Bloop.exe".to_string(),
+                arguments: "--fps-helper".to_string(),
+            },
+            &direct
+        ));
+    }
+
+    fn expected_powershell(task: &HelperTask) -> String {
+        match task {
+            HelperTask::Packaged { powershell, .. } => powershell.clone(),
+            HelperTask::Direct { exe } => exe.clone(),
+        }
+    }
+
+    #[test]
+    fn packaged_enable_script_embeds_the_launcher_as_a_here_string() {
+        let family = "Bloopy.Bloop-WindowsDynamicIsland_e5985f277cae".to_string();
+        let expected = HelperTask::Packaged {
+            family: family.clone(),
+            powershell: r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".to_string(),
+        };
+        let script = enable_script(&expected);
+        assert!(script.contains("$ps='C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'"));
+        assert!(script.contains("$taskArgs=@'\n"));
+        assert!(script.contains(&format!("-FamilyName '{family}'")));
+        assert!(script.contains("'@\n$taskArgs=$taskArgs.Trim()"));
+        assert!(script.contains("Register-ScheduledTask -TaskName 'BloopFpsHelper'"));
+        assert!(script.contains("Start-ScheduledTask -TaskName 'BloopFpsHelper'"));
+        assert!(!script.contains("$exe="));
+    }
+
+    #[test]
+    fn task_query_output_splits_execute_and_arguments() {
+        let parsed = parse_task_action(
+            "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\r\n\
+             -NoProfile -NonInteractive -Command \"foo\"\r\n",
+        )
+        .unwrap();
+        assert_eq!(
+            parsed.execute,
+            r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+        );
+        assert_eq!(parsed.arguments, r#"-NoProfile -NonInteractive -Command "foo""#);
+        assert!(parse_task_action("\r\n").is_none());
     }
 }

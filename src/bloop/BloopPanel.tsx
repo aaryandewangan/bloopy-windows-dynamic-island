@@ -28,7 +28,7 @@ export const BLOOP_TABS = [
 ] as const;
 export type BloopTabId = (typeof BLOOP_TABS)[number]["id"];
 
-export function BloopPanel({ b, tab, onTabChange }: { b: BloopState; tab: BloopTabId; onTabChange: (tab: BloopTabId) => void }) {
+export function BloopPanel({ b, tab, onTabChange, onPlayTutorial }: { b: BloopState; tab: BloopTabId; onTabChange: (tab: BloopTabId) => void; onPlayTutorial: () => void }) {
   const setTab = onTabChange;
   const now = useNow(1000);
   const close = () => b.toggle();
@@ -56,7 +56,7 @@ export function BloopPanel({ b, tab, onTabChange }: { b: BloopState; tab: BloopT
         {tab === "focus" && <BloopFocus b={b} />}
         {tab === "shelf" && <BloopShelf />}
         {tab === "privacy" && <BloopPrivacy />}
-        {tab === "settings" && <BloopSettings b={b} />}
+        {tab === "settings" && <BloopSettings b={b} onPlayTutorial={onPlayTutorial} />}
         {!["home", "music", "focus", "shelf", "privacy", "settings"].includes(tab) && <BloopSimple tab={tab} b={b} />}
       </div>
       <div className="bloop-toasts">
@@ -211,7 +211,7 @@ function hotkeyChordFromEvent(event: KeyboardEvent): string | null {
   parts.push(key);
   return parts.join("+");
 }
-function BloopSettings({ b }: { b: BloopState }) {
+function BloopSettings({ b, onPlayTutorial }: { b: BloopState; onPlayTutorial: () => void }) {
   const s = b.settings;
   const updateSettings = b.updateSettings;
   const set = (p: Partial<typeof s>) => updateSettings(p);
@@ -273,6 +273,16 @@ function BloopSettings({ b }: { b: BloopState }) {
   );
   return (
     <div className="bloop-settings">
+      <h2>Tutorial</h2>
+      <div className="bloop-row bloop-row--static">
+        <span className="bloop-row__text">
+          <b>Take the tour</b>
+          <small>Replay Bloop&rsquo;s walkthrough, shortcuts and setup tips</small>
+        </span>
+        <button type="button" className="bloop-btn bloop-btn--sm" onClick={onPlayTutorial}>
+          Play tutorial
+        </button>
+      </div>
       <h2>Look</h2>
       <div className="bloop-seg">
         {[

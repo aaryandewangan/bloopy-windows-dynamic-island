@@ -98,6 +98,78 @@ fn startup_task_windows(enabled: bool) -> Option<Result<(), String>> {
     }
 }
 
+/// Reconciles the saved `launch_on_startup` preference with Windows' real
+/// `StartupTask` state at launch.
+///
+/// Returns `None` when this build has no packaged startup task (portable
+/// builds), otherwise `Some(effective)` where `effective` is what Windows
+/// actually has enabled after reconciliation:
+///
+/// * Windows has the task on -> `true` (even if settings said false, for
+///   example after the user enabled Bloop in Task Manager > Startup apps).
+/// * Windows has it off and settings want it on, and the off state is the
+///   plain `Disabled` state (a fresh Store install with settings carried over
+///   from a portable copy) -> requests enable and reports the result.
+/// * Windows disabled it by user or policy -> `false`; the saved preference is
+///   corrected so the Settings toggle matches reality.
+#[cfg(windows)]
+pub fn reconcile_packaged_startup(desired: bool) -> Option<bool> {
+    let worker = std::thread::Builder::new()
+        .name("bloop-startup-sync".into())
+        .spawn(move || {
+            crate::integrations::init_winrt();
+            reconcile_startup_task_windows(desired)
+        })
+        .ok()?;
+    worker.join().ok().flatten()
+}
+
+#[cfg(windows)]
+fn reconcile_startup_task_windows(desired: bool) -> Option<bool> {
+    use windows::ApplicationModel::{StartupTask, StartupTaskState as State};
+    use windows::core::HSTRING;
+
+    let task_id = HSTRING::from(STARTUP_TASK_ID);
+    let task = StartupTask::GetAsync(&task_id).ok()?.join().ok()?;
+    let state = task.State().ok()?;
+
+    if matches!(state, State::Enabled | State::EnabledByPolicy) {
+        return Some(true);
+    }
+    if !desired {
+        return Some(false);
+    }
+    match state {
+        State::Disabled => match task.RequestEnableAsync().and_then(|operation| operation.join()) {
+            Ok(State::Enabled) | Ok(State::EnabledByPolicy) => Some(true),
+            _ => Some(false),
+        },
+        State::DisabledByUser | State::DisabledByPolicy => Some(false),
+        _ => Some(false),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn reconcile_packaged_startup(_desired: bool) -> Option<bool> {
+    None
+}
+
+/// Store launches use the packaged `BloopStartup` task, so any `Bloop` value
+/// under the per-user `Run` key belongs to a portable copy that could race the
+/// Store build at sign-in. Remove it once a Store build starts.
+#[cfg(windows)]
+pub fn remove_portable_run_entry() {
+    match reg(&["delete", RUN_KEY, "/v", VALUE_NAME, "/f"]) {
+        Ok(()) => {}
+        // Not present is the normal case on a clean Store install.
+        Err(message) if message.to_lowercase().contains("unable to find") => {}
+        Err(message) => eprintln!("could not remove the portable startup entry: {message}"),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn remove_portable_run_entry() {}
+
 /// Writes or removes the `Bloop` value under the per-user `Run` key.
 #[cfg(windows)]
 fn set_run_key(enabled: bool) -> Result<(), String> {

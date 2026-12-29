@@ -21,7 +21,7 @@ packages like that are not directly Store-submittable.
 
 | File | Purpose |
 | --- | --- |
-| `AppxManifest.template.xml` | MSIX manifest template. Placeholders are filled from your Partner Center app identity. Declares `runFullTrust`, `userNotificationListener`, and the `BloopStartup` startup task. |
+| `AppxManifest.template.xml` | MSIX manifest template. Placeholders are filled from your Partner Center app identity. Declares `runFullTrust`, `userNotificationListener`, the `radios` device capability (Wi-Fi/Bluetooth toggles), and the `BloopStartup` startup task. |
 | `make-store-msix.ps1` | Copies the release exe, logos and filled-in manifest into `out\staging\`, then runs `makeappx.exe` to produce `out\Bloop_<version>_x64.msix`. |
 | `out\` | Generated (git-ignored): staging folder and unsigned `.msix`. |
 
@@ -58,9 +58,12 @@ Store.
 - Requires `makeappx.exe` from the Windows SDK. The script looks on `PATH` and
   in `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere,
   pass `-MakeAppx "C:\path\to\makeappx.exe"`.
-- `-Version 3.0.0.0` is the default. For every later submission, pass a higher
-  version (for example `-Version 0.1.1.0`); the Store rejects a version that is
+- `-Version 3.0.1.0` is the default. For every later submission, pass a higher
+  version (for example `-Version 3.0.2.0`); the Store rejects a version that is
   not greater than the last published one.
+- `-DisplayName` defaults to `"Bloop"`. Pass the exact name reserved in Partner
+  Center (`-DisplayName "..."`); it is used for `Properties/DisplayName` and
+  both `VisualElements`/`StartupTask` display names.
 - The output `out\Bloop_<version>_x64.msix` is unsigned on purpose. Upload it
   as-is; the Store signs it during publishing.
 
@@ -85,20 +88,49 @@ Store.
   Notification access**.
 - **Startup** in Bloop's settings uses the packaged `BloopStartup` startup task,
   so it appears in **Settings → Apps → Startup** / **Task Manager → Startup
-  apps**, where Windows users can also turn it off themselves.
+  apps**, where Windows users can also turn it off themselves. `launch_on_startup`
+  is reconciled with the real task state on every launch: migrated settings
+  that had startup enabled turn the Store task on; turning Bloop off from
+  Windows Settings/Task Manager shows as off in Bloop, and turning it on there
+  shows as on.
+- **Real FPS capture** (optional, Settings → Game overlay) still needs one
+  administrator prompt to register the elevated `BloopFpsHelper` logon task.
+  In the Store build that task is registered against the fixed system
+  `powershell.exe`; its inline command resolves the installed Bloop package
+  by family name with `Get-AppxPackage` at each logon and runs that install's
+  `Bloop.exe --fps-helper`. Store updates change the versioned `WindowsApps`
+  folder, so the task survives updates without another prompt. The helper
+  holds a per-session mutex so the wrapper task cannot stack duplicates.
+- **Upgrading from a portable copy:** both builds share
+  `%APPDATA%\com.bloop.desktop`, so settings carry over. On first Store launch
+  Bloop removes the portable `HKCU\...\Run\Bloop` value (Store startup uses
+  `BloopStartup`), and a Store launch takes over from a still-running portable
+  `Bloop.exe` (or a previous Store version left running after an update):
+  newer instances are asked to exit through a session event, and an older
+  build from a different executable path is terminated. Uninstall the portable
+  copy afterwards to avoid having two Bloop installs.
 
 ## Status / what is not verified yet
 
-- `out\Bloop_3.0.0.0_x64.msix` has not been built yet. Run `make-store-msix.ps1`
+- `out\Bloop_3.0.1.0_x64.msix` has not been built yet. Run `make-store-msix.ps1`
   with the real Windows SDK `makeappx.exe` and the reserved Partner Center
   identity (Name `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
-  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 3.0.0.0) to produce it.
+  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 3.0.1.0) to produce it.
   The package is unsigned on purpose and must **not be uploaded or described as
   Store-available** until Partner Center certification passes.
 - The packaged `StartupTask` code path in `src-tauri\src\integrations\startup.rs`
-  is written but has only been exercised through its fallback (portable / local
-  sparse builds use the per-user `Run` key). Verify it after installing a
-  Store-signed build.
+  (including launch-time reconciliation) is written but has only been
+  exercised through its fallback (portable / local sparse builds use the
+  per-user `Run` key). Verify it after installing a Store-signed build.
+- The Store FPS launcher task (`powershell.exe` resolving the package by
+  family name), the helper mutex, and Store/portable single-instance takeover
+  have only been statically verified; smoke-test them on a signed Store build:
+  enable FPS, game HUD shows FPS, sign out/in, update the package and confirm
+  the task keeps working, then try launching Store Bloop while a portable copy
+  is running.
+- WebView2 Runtime is not bundled in the MSIX. Windows 11 and updated Windows
+  10 include the Evergreen runtime; a clean Windows 10 LTSC image may need the
+  runtime installed first (same dependency as the portable build).
 - Store certification may ask for a written justification for full-trust
   desktop apps / notification access; the prepared text is in
   [`listing.md`](listing.md). Bloop is a tray companion that reacts to

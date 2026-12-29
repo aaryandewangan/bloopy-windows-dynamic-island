@@ -1,6 +1,6 @@
 [package]
 name = "bloop"
-version = "3.0.0"
+version = "3.0.1"
 description = "Bloop - a little life on your desktop."
 authors = ["Bloop"]
 edition = "2021"
@@ -76,6 +76,7 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Performance",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
     "Storage_Streams",
     "Storage",
     "Data_Pdf",

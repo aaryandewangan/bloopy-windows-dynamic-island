@@ -1,6 +1,8 @@
 //! Prevents an additional console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +16,10 @@ use crate::core::state::AppState;
 
 /// Tray checkbox mirroring `compact_locked`, kept in sync from `island`.
 static TRAY_LOCK_ITEM: Mutex<Option<CheckMenuItem<Wry>>> = Mutex::new(None);
+
+/// Manual-reset exit-request event handle for the session's first instance.
+#[cfg(windows)]
+static EXIT_EVENT_HANDLE: AtomicIsize = AtomicIsize::new(0);
 
 mod behavior;
 mod commands;
@@ -51,7 +57,29 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            let settings = load_settings(&handle);
+            #[cfg(windows)]
+            spawn_exit_listener(&handle);
+            let mut settings = load_settings(&handle);
+
+            // Microsoft Store launch: keep `launch_on_startup` in sync with
+            // the package's real StartupTask state (a fresh Store install
+            // inherits the shared settings file from any portable copy), and
+            // drop the portable Run-key entry so both builds do not race at
+            // sign-in.
+            #[cfg(windows)]
+            if platform::package::is_store_install() {
+                integrations::startup::remove_portable_run_entry();
+                if let Some(effective) =
+                    integrations::startup::reconcile_packaged_startup(settings.launch_on_startup)
+                {
+                    if effective != settings.launch_on_startup {
+                        settings.launch_on_startup = effective;
+                        if let Err(error) = save_settings(&handle, &settings) {
+                            eprintln!("failed to save reconciled startup setting: {error}");
+                        }
+                    }
+                }
+            }
 
             // Seed the RNG from the wall clock so every launch has its own
             // spontaneous rhythm; tests use fixed seeds instead.
@@ -198,41 +226,177 @@ pub fn run() {
         });
 }
 
-/// Takes the per-session single-instance mutex. Returns `false` when another
-/// Bloop already holds it; the handle is intentionally kept for process life.
 #[cfg(windows)]
-fn acquire_single_instance() -> bool {
+const SINGLE_INSTANCE_MUTEX: &str = "Local\\Bloop.Island.SingleInstance";
+#[cfg(windows)]
+const EXIT_EVENT_NAME: &str = "Local\\Bloop.Island.ExitRequest";
+
+/// Tries to take the per-session mutex once.
+///
+/// `Ok(true)` means this process owns it (held until exit), `Ok(false)` means
+/// another Bloop holds it, and `Err(())` means the mutex could not be created.
+#[cfg(windows)]
+fn try_acquire_mutex() -> Result<bool, ()> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
     use windows::Win32::System::Threading::CreateMutexW;
 
-    const MUTEX_NAME: &str = "Local\\Bloop.Island.SingleInstance";
-    let wide: Vec<u16> = MUTEX_NAME.encode_utf16().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = SINGLE_INSTANCE_MUTEX
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
     match unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) } {
         Ok(handle) => {
+            // SAFETY: querying the error of the CreateMutexW call just made.
             let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
             if already_exists {
                 // SAFETY: `handle` was just returned by CreateMutexW.
                 unsafe {
                     let _ = CloseHandle(handle);
                 }
-                false
+                Ok(false)
             } else {
-                // Hold the mutex (and its kernel object) until the process ends.
-                std::mem::forget(handle);
-                true
+                // Kernel handles are not RAII; keep it open until process exit.
+                let _ = handle;
+                Ok(true)
             }
         }
-        // If the mutex cannot be created, let Bloop run rather than refusing.
-        Err(_) => true,
+        Err(_) => Err(()),
     }
+}
+
+/// Asks a newer Bloop instance (one that watches the exit event) to quit.
+/// Returns `false` when no listener exists (an older build).
+#[cfg(windows)]
+fn signal_exit_event() -> bool {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+
+    let wide: Vec<u16> = EXIT_EVENT_NAME
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    if let Ok(event) = unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(wide.as_ptr())) } {
+        let _ = unsafe { SetEvent(event) };
+        let _ = unsafe { CloseHandle(event) };
+        true
+    } else {
+        false
+    }
+}
+
+/// Creates/resets the exit-request event owned by the running instance.
+#[cfg(windows)]
+fn prepare_exit_event() {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Threading::{CreateEventW, ResetEvent};
+
+    let wide: Vec<u16> = EXIT_EVENT_NAME
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    if let Ok(event) = unsafe { CreateEventW(None, false, false, PCWSTR(wide.as_ptr())) } {
+        let _ = unsafe { ResetEvent(event) };
+        // The event stays open for the life of the process; listener threads
+        // read the handle value from EXIT_EVENT_HANDLE.
+        EXIT_EVENT_HANDLE.store(event.0 as isize, Ordering::SeqCst);
+    }
+}
+
+/// Waits for another launch to request this instance's exit and shuts down
+/// cleanly (through the normal Tauri exit path, so cleanup still runs).
+#[cfg(windows)]
+fn spawn_exit_listener(app: &AppHandle) {
+    use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::WaitForSingleObject;
+
+    let raw = EXIT_EVENT_HANDLE.load(Ordering::SeqCst);
+    if raw == 0 {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new()
+        .name("bloop-exit-signal".into())
+        .spawn(move || {
+            let event = HANDLE(raw as *mut std::ffi::c_void);
+            // SAFETY: `event` is the event handle created by this process in
+            // `prepare_exit_event` and kept open for process life.
+            let result = unsafe { WaitForSingleObject(event, u32::MAX) };
+            if result == WAIT_OBJECT_0 {
+                app.exit(0);
+            }
+        });
+}
+
+/// Takes the per-session single-instance mutex. Returns `false` when another
+/// Bloop already holds it; the handle is intentionally kept for process life.
+///
+/// A Microsoft Store launch is allowed to take over from another Bloop in the
+/// same session: it first asks newer instances to quit via the exit event,
+/// then terminates any `Bloop.exe` running from a different install path (for
+/// example an older portable copy that auto-starts at sign-in and does not
+/// watch the event). A second launch of the same Store build replaces the
+/// first cleanly; a portable launch while Bloop is running still exits quietly.
+#[cfg(windows)]
+fn acquire_single_instance() -> bool {
+    use std::time::Instant;
+
+    match try_acquire_mutex() {
+        Ok(true) => {
+            prepare_exit_event();
+            return true;
+        }
+        // If the mutex cannot be created, let Bloop run rather than refusing.
+        Err(()) => return true,
+        Ok(false) => {}
+    }
+
+    if crate::platform::package::is_store_install() {
+        if signal_exit_event() {
+            let deadline = Instant::now() + Duration::from_millis(2500);
+            loop {
+                match try_acquire_mutex() {
+                    Ok(true) => {
+                        prepare_exit_event();
+                        return true;
+                    }
+                    Err(()) => return true,
+                    Ok(false) => {}
+                }
+                if Instant::now() >= deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+
+        // Older builds have no exit-event listener: take over from a foreign
+        // install (portable or a previous Store version's folder).
+        crate::platform::package::terminate_foreign_instances();
+        for _ in 0..40 {
+            match try_acquire_mutex() {
+                Ok(true) => {
+                    prepare_exit_event();
+                    return true;
+                }
+                Err(()) => return true,
+                Ok(false) => {}
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    false
 }
 
 #[cfg(not(windows))]
 fn acquire_single_instance() -> bool {
     true
 }
+
+#[cfg(not(windows))]
+fn spawn_exit_listener(_app: &AppHandle) {}
 
 /// A tray icon provides the only way to quit Bloop, since the island window has
 /// no title bar and is intentionally not closable.

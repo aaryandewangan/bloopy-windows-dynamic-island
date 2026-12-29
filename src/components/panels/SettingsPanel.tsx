@@ -611,7 +611,7 @@ export function SettingsPanel({
             fpsNote
               ? fpsNote
               : fpsCapture.task_stale
-                ? "Bloop was updated since FPS capture was enabled. Re-enable it to refresh the helper for this version (one administrator prompt)."
+                ? "Bloop's FPS helper was registered by an older version. Re-enable it once to switch to the update-safe helper (one administrator prompt); it then survives future updates."
                 : fpsCapture.installed
                   ? fpsCapture.error
                     ? `Enabled, but capture reported: ${fpsCapture.error}`

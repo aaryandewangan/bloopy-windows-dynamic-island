@@ -2,9 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
-
-export const SHA256 =
-  "b884acce1cec8c2c3e14ae33eda402d6909e95c25573583035203537bb3c2eda";
+import { SHA256 } from "../lib/site";
 
 export function CopyHash() {
   const [copied, setCopied] = useState(false);
@@ -40,7 +38,7 @@ export function CopyHash() {
   return (
     <button
       type="button"
-      className="dl-hash__copy"
+      className="copy-btn"
       onClick={copy}
       aria-label={copied ? "SHA-256 copied to clipboard" : "Copy SHA-256 checksum"}
     >

@@ -162,12 +162,13 @@ export function Onboarding({ settings, onSettings, onDone }: OnboardingProps) {
                 <strong>FPS capture (optional)</strong>
                 <span>
                   {fpsError ? fpsError
+                    : fps.task_stale ? "Re-enable FPS to refresh the helper after the Bloop update (one administrator prompt)."
                     : fps.installed ? (fps.helper_running ? "Enabled and running." : "Enabled; starts with Windows and when a game launches.")
                     : "Off. Shows live FPS in games; enabling asks for administrator approval once (PresentMon, no game hooking)."}
                 </span>
               </span>
               <button type="button" className="btn btn--sm" disabled={fpsBusy} onClick={toggleFps}>
-                {fpsBusy ? "Waiting…" : fps.installed ? "Disable" : "Enable FPS"}
+                {fpsBusy ? "Waiting…" : fps.task_stale ? "Re-enable FPS" : fps.installed ? "Disable" : "Enable FPS"}
               </button>
             </div>
           </div>
