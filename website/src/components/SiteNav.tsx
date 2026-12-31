@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Download } from "lucide-react";
-import { DOWNLOAD_URL } from "../lib/site";
+import { STORE_URL, asset } from "../lib/site";
 
 const LINKS = [
-  { href: "#features", label: "Features" },
-  { href: "#looks", label: "Looks" },
-  { href: "#privacy", label: "Privacy" },
-  { href: "#faq", label: "FAQ" },
+  { href: "/features", label: "Features" },
+  { href: "/looks", label: "Looks" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/faq", label: "FAQ" },
 ];
 
 export function SiteNav() {
+  const pathname = usePathname();
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
@@ -23,6 +26,10 @@ export function SiteNav() {
     onScroll();
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -43,24 +50,32 @@ export function SiteNav() {
     };
   }, [open]);
 
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
   return (
     <header ref={navRef} className={`nav${solid || open ? " solid" : ""}${open ? " open" : ""}`}>
-      <div className="wrap nav__wrap">
-        <a className="logo" href="#top" aria-label="Bloop, back to the top">
+      <div className="nav__pill">
+        <Link className="logo" href="/" aria-label="Bloop, home">
           <span className="logo__mark" aria-hidden="true">
-            <img src="/assets/bloop-logo-300.png" width={26} height={26} alt="" />
+            <img src={asset("/assets/bloop-logo-300.png")} width={32} height={32} alt="" />
           </span>
-          Bloop
-        </a>
+          <span className="logo__word">Bloop</span>
+        </Link>
         <nav className="links" aria-label="Main">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href}>
+            <Link
+              key={l.href}
+              href={l.href}
+              className={isActive(l.href) ? "on" : undefined}
+              aria-current={isActive(l.href) ? "page" : undefined}
+            >
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
+        <span className="nav__sep" aria-hidden="true" />
         <div className="nav__right">
-          <a className="btn-dl-sm" href={DOWNLOAD_URL} target="_blank" rel="noreferrer">
+          <a className="btn-dl-sm" href={STORE_URL} target="_blank" rel="noopener noreferrer">
             <Download size={14} aria-hidden="true" />
             Download
           </a>
@@ -80,13 +95,24 @@ export function SiteNav() {
       </div>
       <nav className="sheet" id="sheet" aria-label="Menu">
         {LINKS.map((l) => (
-          <a key={l.href} href={l.href} onClick={() => setOpen(false)}>
+          <Link
+            key={l.href}
+            href={l.href}
+            className={isActive(l.href) ? "on" : undefined}
+            aria-current={isActive(l.href) ? "page" : undefined}
+            onClick={() => setOpen(false)}
+          >
             {l.label}
-          </a>
+          </Link>
         ))}
-        <a href="#download" onClick={() => setOpen(false)}>
+        <Link
+          href="/download"
+          className={isActive("/download") ? "on" : undefined}
+          aria-current={isActive("/download") ? "page" : undefined}
+          onClick={() => setOpen(false)}
+        >
           Download
-        </a>
+        </Link>
       </nav>
     </header>
   );

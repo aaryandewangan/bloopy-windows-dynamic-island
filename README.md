@@ -6,6 +6,8 @@
 
 > A little life on your desktop.
 
+**Website:** <https://aaryandewangan.github.io/bloopy-windows-dynamic-island/> — features, looks, privacy, FAQ and downloads.
+
 Bloop is an animated desktop companion for Windows 11. It lives in a small
 floating pill pinned to the top center of the screen (in the spirit of Apple's
 Dynamic Island): a little blob character hangs out there, reacts to what you do
@@ -302,10 +304,10 @@ users need no Developer Mode, no setup script and no certificate — only the
 one-time "Allow" prompt for notification access. The Store re-signs MSIX
 submissions for free, so no code-signing certificate purchase is needed.
 
-The 3.0.1.0 MSIX can be built locally with the Windows SDK `makeappx.exe`
-from the Partner Center identity
-(`packaging\store\out\Bloop_3.0.1.0_x64.msix`, git-ignored); it is **not yet
-built, uploaded or certified** in Partner Center. The manifest template,
+The 3.0.1.0 MSIX is built locally with the Windows SDK `makeappx.exe` from
+the Partner Center identity
+(`packaging\store\out\Bloop_3.0.1.0_x64.msix`, git-ignored, unsigned); it is
+**not yet uploaded or certified** in Partner Center. The manifest template,
 `make-store-msix.ps1` pack script, submission checklist and step-by-step
 Partner Center instructions are in
 [`packaging/store/README.md`](packaging/store/README.md) and
@@ -401,13 +403,31 @@ packaging/
   notifications-setup.ps1       Register / status / unregister the local identity
   store/                        Microsoft Store MSIX manifest template, pack script, guide, listing kit
 notifications-setup.cmd         Shortcut to packaging\notifications-setup.ps1
-docs/                           GitHub Pages: privacy policy, support and index pages
+website/                        Next.js 16 multi-page site (home, features, looks, privacy, faq, download)
+docs/                           GitHub Pages output: static export of website/ plus the legacy privacy.html and support.html
 store-assets/                   Logo and 1920x1080 Store/README screenshots (not used on the website)
 ```
 
 `src-tauri/src/core/config.rs` is the source of truth for logical layout
 dimensions; the CSS mirrors them (see the comments in `src/styles/global.css`
 and `island.css`). Keep both in sync when changing the layout.
+
+## Website
+
+The public site lives at <https://aaryandewangan.github.io/bloopy-windows-dynamic-island/>
+(GitHub Pages, served from `docs/` on `main`). It is a Next.js app in `website/`.
+
+```powershell
+cd website
+npm install
+npm run dev          # local preview on http://localhost:3000
+npm run build:pages  # static export under /bloopy-windows-dynamic-island, synced into docs/
+```
+
+`npm run build:pages` is the only deploy step: commit the refreshed `docs/`
+folder and push to `main`. Pages rebuilds automatically. The export keeps the
+legacy `docs/privacy.html` and `docs/support.html` pages so the URLs linked from
+`PRIVACY.md` keep working. Do not edit `docs/` by hand.
 
 ## Known limitations
 
@@ -418,10 +438,10 @@ These are honest gaps, not hidden placeholders:
   capability and the user has allowed notification access. Locally that means
   `notifications-setup.cmd` plus Developer Mode (sparse package, per user,
   points at `release\`). For everyone else it means installing the Microsoft
-  Store build. The 3.0.1.0 MSIX is ready to build with the real `makeappx.exe`
-  and the reserved Partner Center identity, but it has **not been uploaded or
-  certified** in Partner Center yet; until it is published, the portable and
-  installer builds are the public downloads.
+  Store build. The 3.0.1.0 MSIX is built and ready to upload with the reserved
+  Partner Center identity, but it has **not been uploaded or certified** in
+  Partner Center yet; until it is published, the portable and installer builds
+  are the public downloads.
 - **Notification limits.** Only toast notifications are read
   (`NotificationKinds::Toast`), not tiles or badges. The Action Center is polled
   every 2 seconds, so a reaction can lag by up to ~2 s. If several toasts arrive

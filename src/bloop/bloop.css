@@ -28,7 +28,6 @@
 .bloop-stage[data-style="matte"] .bloop-island__bg { background:linear-gradient(180deg,rgba(255,255,255,.045),transparent 38%); }
 .bloop-orbface { display:inline-grid; place-items:center; flex:none; width:var(--orb-size,40px); height:var(--orb-size,40px); }
 .bloop-orbface svg { display:block; width:100%; height:100%; overflow:visible; }
-.bloop-orbface__disc { fill:#0a0a0d; stroke:rgba(255,255,255,.16); stroke-width:1; }
 .bloop-orbface__eyes rect { fill:#fff; }
 .bloop-orbface__eyes path { fill:none; stroke:#fff; stroke-width:8; stroke-linecap:round; stroke-linejoin:round; }
 .bloop-orbface__eyes { transform-origin:50px 50px; transform-box:view-box; animation:bloop-blink 5.5s ease-in-out infinite; }
@@ -112,7 +111,7 @@
 .bloop-home__orb { position:relative; display:grid; place-items:center; }
 .bloop-home__halo { position:absolute; inset:-40px; border-radius:50%; pointer-events:none; background:radial-gradient(closest-side, rgba(var(--wx-rgb), .24), rgba(var(--wx-rgb), .08) 52%, transparent 78%); animation:bloop-home-halo 7s ease-in-out infinite; }
 .bloop-home__orb .bloop-orbface { position:relative; z-index:1; filter:drop-shadow(0 0 7px rgba(var(--wx-rgb), .2)); }
-/* Disc-less eyes read too small at 1:1 in a 100-unit viewBox; scale the face up around its centre. */
+/* Eyes read too small at 1:1 in a 100-unit viewBox; scale the face up around its centre. */
 .bloop-home__orb .bloop-orbface svg { transform:scale(2); }
 /* Home eyes sit a shade under pure white so they stay soft on the glass. */
 .bloop-home__orb .bloop-orbface__eyes rect { fill:#c9cde0; }
@@ -261,6 +260,8 @@
 .bloop-rows--2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .bloop-row { appearance:none; display:flex; align-items:center; gap:12px; width:100%; min-width:0; padding:12px 15px; border:0; border-radius:18px; background:rgba(255,255,255,.09); color:#fff; text-align:left; cursor:pointer; transition:background .14s ease; }
 .bloop-row:hover { background:rgba(255,255,255,.14); }
+.bloop-row:disabled { cursor:default; opacity:.72; }
+.bloop-row:disabled:hover { background:rgba(255,255,255,.09); }
 .bloop-row--static { cursor:default; }
 .bloop-row--static:hover { background:rgba(255,255,255,.09); }
 .bloop-kbd { flex:0 0 auto; padding:4px 8px; border-radius:8px; background:rgba(255,255,255,.1); border:1px solid rgba(255,255,255,.12); font:600 11.5px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing:.02em; color:rgba(255,255,255,.88); white-space:nowrap; }

@@ -9,8 +9,6 @@ interface OrbProps {
   className?: string;
   title?: string;
   bare?: boolean;
-  /** Set false to render the eyes alone, without the matte black disc. */
-  disc?: boolean;
   /** Keep the gaze locked to centre (used by compact pills where travel reads as misalignment). */
   still?: boolean;
 }
@@ -43,10 +41,10 @@ const LOOK_TAU_MS = 55;
 const LOOK_EPSILON = 0.0005;
 
 /**
- * Bloop-style orb face: a matte black disc with two white pill eyes.
- * Mood only changes the eyes, never the disc colour.
+ * Bloop-style orb face: two white pill eyes only, with no backing disc.
+ * Mood only changes the eyes.
  */
-export function Orb({ size = 40, mood = "idle", className = "", title = "Bloop", bare = false, disc = true, still = false }: OrbProps) {
+export function Orb({ size = 40, mood = "idle", className = "", title = "Bloop", bare = false, still = false }: OrbProps) {
   const m = (mood || "idle").toLowerCase();
   const happy = /happy|delight|music|cheer|warm|done/.test(m);
   const sleepy = /sleep|calm|rest|quiet|paused/.test(m);
@@ -132,7 +130,6 @@ export function Orb({ size = 40, mood = "idle", className = "", title = "Bloop",
   return (
     <span className={`bloop-orbface${bare ? " bloop-orbface--bare" : ""}${className ? ` ${className}` : ""}`} style={style} role="img" aria-label={title}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        {!bare && disc && <circle className="bloop-orbface__disc" cx="50" cy="50" r="48.5" />}
         <g ref={lookRef} transform="translate(0.00 0.00)">
           <g className="bloop-orbface__eyes">
             {bare ? (

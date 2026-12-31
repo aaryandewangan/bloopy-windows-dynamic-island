@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import type { useBloop } from "../hooks/useBloop";
 import { useNow } from "../hooks/useNow";
-import { DEFAULT_HOTKEY } from "../services/bridge";
+import { bridge, DEFAULT_FPS_CAPTURE, DEFAULT_HOTKEY, type FpsCaptureStatus } from "../services/bridge";
 import { conditionLabel, displayTemp } from "../services/weather";
 import { WeatherIcon } from "../components/WeatherIcon";
 import { Orb } from "./Orb";
@@ -13,6 +13,7 @@ import { BloopShelf } from "./BloopShelf";
 import { BloopSimple } from "./BloopSimple";
 import { BloopNotificationToast } from "./BloopNotifications";
 import { BloopCalendarReminderToast } from "./BloopCalendarReminderToast";
+import { fpsCopy } from "./BloopTutorial";
 
 export type BloopState = ReturnType<typeof useBloop>;
 export const BLOOP_TABS = [
@@ -130,7 +131,7 @@ function BloopHome({ b, now, go }: { b: BloopState; now: Date; go: (t: BloopTabI
         <div className="bloop-home__hero">
           <div className="bloop-home__orb">
             <span className="bloop-home__halo" aria-hidden="true" />
-            <Orb size={150} mood={command.state} disc={false} />
+            <Orb size={150} mood={command.state} />
           </div>
           <div className="bloop-home__caption" aria-live="polite">
             {hasTrack && (
@@ -218,6 +219,33 @@ function BloopSettings({ b, onPlayTutorial }: { b: BloopState; onPlayTutorial: (
   const [recording, setRecording] = useState(false);
   const [hotkeyBusy, setHotkeyBusy] = useState(false);
   const [hotkeyError, setHotkeyError] = useState("");
+  const [fps, setFps] = useState<FpsCaptureStatus>(DEFAULT_FPS_CAPTURE);
+  const [fpsBusy, setFpsBusy] = useState(false);
+  const [fpsError, setFpsError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void bridge.fpsCaptureStatus()
+      .then((status) => { if (alive) setFps(status); })
+      .catch((error: unknown) => {
+        if (alive) setFpsError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { alive = false; };
+  }, []);
+  const toggleFps = () => {
+    if (fpsBusy) return;
+    setFpsBusy(true);
+    setFpsError(null);
+    // The elevated setup prompt takes focus; hold the panel open until it returns.
+    b.setBlurHold(true);
+    const enable = !fps.installed || fps.task_stale;
+    void bridge.setFpsCapture(enable)
+      .then(setFps)
+      .catch((error: unknown) => setFpsError(error instanceof Error ? error.message : String(error)))
+      .finally(() => {
+        setFpsBusy(false);
+        b.setBlurHold(false);
+      });
+  };
   const saveHotkey = useCallback((label: string) => {
     setHotkeyBusy(true);
     setHotkeyError("");
@@ -265,8 +293,8 @@ function BloopSettings({ b, onPlayTutorial }: { b: BloopState; onPlayTutorial: (
     setLocDirty(false);
     if (next !== savedLoc) set({ weather_location: next });
   };
-  const Toggle = ({ label, hint, on, onClick }: { label: string; hint: string; on: boolean; onClick: () => void }) => (
-    <button type="button" className="bloop-row" onClick={onClick}>
+  const Toggle = ({ label, hint, on, onClick, disabled = false }: { label: string; hint: string; on: boolean; onClick: () => void; disabled?: boolean }) => (
+    <button type="button" className="bloop-row" disabled={disabled} aria-busy={disabled || undefined} onClick={onClick}>
       <span className="bloop-row__text"><b>{label}</b><small>{hint}</small></span>
       <span className="bloop-switch" data-on={on}><i /></span>
     </button>
@@ -355,6 +383,14 @@ function BloopSettings({ b, onPlayTutorial }: { b: BloopState; onPlayTutorial: (
         </div>
         {hotkeyError && <p className="bloop-note bloop-wxerr" role="alert">{hotkeyError}</p>}
         <Toggle label="Auto game HUD" hint="Show live stats while a game is running" on={s.auto_game_hud} onClick={() => set({ auto_game_hud: !s.auto_game_hud })} />
+        <Toggle
+          label="Enable FPS capture"
+          hint={fpsBusy ? "Waiting for administrator approval." : fpsCopy(fps, fpsError)}
+          on={fps.installed && !fps.task_stale}
+          disabled={fpsBusy}
+          onClick={toggleFps}
+        />
+        {fpsError && <p className="bloop-note bloop-wxerr" role="alert">{fpsError}</p>}
         <Toggle label="Eye tracking" hint="Let Bloop follow your pointer" on={s.eye_tracking} onClick={() => set({ eye_tracking: !s.eye_tracking })} />
       </div>
       <h2>Weather</h2>

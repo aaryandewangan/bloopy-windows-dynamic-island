@@ -1,0 +1,7 @@
+:HL["/bloopy-windows-dynamic-island/_next/static/chunks/3xri2vmux95ig.css","style"]
+:HC["/",""]
+:HL["https://get.microsoft.com/images/en-us%20light.svg","image"]
+:HL["/bloopy-windows-dynamic-island/assets/bloop-logo-300.png","image"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"download","h":96,"c":"$Q2"}]]
+0:{"b":"3PfgedBZjp41qowk2cshG","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

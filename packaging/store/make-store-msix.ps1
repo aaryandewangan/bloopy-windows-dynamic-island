@@ -1,31 +1,36 @@
 # Builds the unsigned MSIX package for a Microsoft Store submission.
 #
-#   .\packaging\store\make-store-msix.ps1 `
-#       -IdentityName "12345Publisher.Bloop" `
-#       -Publisher "CN=1a2b3c4d-..." `
-#       -PublisherDisplayName "Your publisher name"
+# The defaults below are the reserved Partner Center identity for the product
+# "Bloopy - Windows Dynamic Island" (Store ID 9P4CS1HW65DQ):
 #
-# The three identity values come from Partner Center:
+#   .\packaging\store\make-store-msix.ps1
+#   .\packaging\store\make-store-msix.ps1 -MakeAppx "C:\path\to\makeappx.exe"
+#
+# The identity values come from Partner Center:
 #   Product management > App identity  (after reserving the app name).
-# The Store re-signs MSIX submissions for free, so no certificate is needed
-# here; the package produced by this script is unsigned on purpose.
+# Pass -IdentityName / -Publisher / -PublisherDisplayName / -DisplayName to
+# override them for a different reservation. The Store re-signs MSIX
+# submissions for free, so no certificate is needed here; the package produced
+# by this script is unsigned on purpose.
 #
-# Needs makeappx.exe (from the Windows SDK). If it is not on PATH or in the
-# default Windows Kits folder, pass -MakeAppx <full path to makeappx.exe>.
+# Needs makeappx.exe (from the Windows SDK or the Microsoft.Windows.SDK.BuildTools
+# NuGet package). If it is not on PATH or in the default Windows Kits folder,
+# pass -MakeAppx <full path to makeappx.exe>.
 
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$IdentityName,
+    # Package/Identity/Name
+    [string]$IdentityName = "Bloopy.Bloopy-WindowsDynamicIsland",
 
-    [Parameter(Mandatory = $true)]
-    [string]$Publisher,
+    # Package/Identity/Publisher
+    [string]$Publisher = "CN=E5985F27-7CAE-4E6C-9009-845FC95022B9",
 
-    [Parameter(Mandatory = $true)]
-    [string]$PublisherDisplayName,
+    # Package/Properties/PublisherDisplayName
+    [string]$PublisherDisplayName = "Bloopy",
 
-    # Must match the app name reserved in Partner Center (Package/Properties/DisplayName).
-    [string]$DisplayName = "Bloop",
+    # Package/Properties/DisplayName, and the app/startup-task display name.
+    # Must match the app name reserved in Partner Center.
+    [string]$DisplayName = "Bloopy - Windows Dynamic Island",
 
     [string]$Version = "3.0.1.0",
 

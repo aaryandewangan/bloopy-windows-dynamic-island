@@ -1,6 +1,15 @@
 export const REPO_URL = "https://github.com/aaryandewangan/bloopy-windows-dynamic-island";
 
+/** Empty for local dev; "/bloopy-windows-dynamic-island" for the GitHub Pages export (set in next.config.ts). */
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/** Raw `public/` assets are not rewritten by Next's basePath, so prefix them here. */
+export const asset = (path: string) => `${BASE_PATH}${path}`;
+
 export const VERSION = "3.0.1";
+
+export const STORE_ID = "9P4CS1HW65DQ";
+export const STORE_URL = `https://apps.microsoft.com/detail/${STORE_ID}?referrer=appbadge&mode=full`;
 
 export const RELEASE_URL = `${REPO_URL}/releases/tag/v${VERSION}`;
 export const DOWNLOAD_URL = `${REPO_URL}/releases/download/v${VERSION}/Bloop-${VERSION}-portable-x64.zip`;

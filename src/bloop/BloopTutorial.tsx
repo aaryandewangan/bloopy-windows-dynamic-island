@@ -50,7 +50,7 @@ function notificationCopy(status: string) {
   return "See alerts from your apps. Windows will ask for permission.";
 }
 
-function fpsCopy(status: FpsCaptureStatus, error: string | null) {
+export function fpsCopy(status: FpsCaptureStatus, error: string | null) {
   if (error) return error;
   if (status.task_stale) return "Re-enable FPS to refresh the helper after the Bloop update (one administrator prompt).";
   if (status.installed) {

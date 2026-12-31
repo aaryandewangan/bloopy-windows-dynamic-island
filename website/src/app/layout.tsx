@@ -3,32 +3,38 @@ import "@fontsource-variable/schibsted-grotesk";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import "../styles/site.css";
+import { SiteNav } from "../components/SiteNav";
+import { SiteFX } from "../components/SiteFX";
+import { FinalBand } from "../components/FinalBand";
+import { SiteFooter } from "../components/SiteFooter";
+import { SITE, SITE_DESCRIPTION } from "../lib/seo";
+import { asset } from "../lib/site";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://aaryandewangan.github.io/bloopy-windows-dynamic-island";
-const DESCRIPTION =
-  "Bloop is a free, local-first dynamic island for Windows. Music with synced lyrics, focus timer with finish chimes, live PC stats, notifications and a little character that lives at the top of your screen.";
+const TITLE = "Bloop · A little life at the top of your screen";
 
 export const metadata: Metadata = {
-  title: "Bloop · A little life at the top of your screen",
-  description: DESCRIPTION,
+  title: TITLE,
+  description: SITE_DESCRIPTION,
   metadataBase: new URL(SITE),
   alternates: { canonical: "/" },
+  // Next stamps metadata icon paths verbatim, so prefix the Pages base path here.
   icons: {
-    icon: "/assets/bloop-logo-300.png",
-    apple: "/assets/bloop-logo-300.png",
+    icon: asset("/assets/bloop-logo-300.png"),
+    apple: asset("/assets/bloop-logo-300.png"),
   },
   openGraph: {
     type: "website",
     siteName: "Bloop",
-    title: "Bloop · A little life at the top of your screen",
-    description: DESCRIPTION,
+    title: TITLE,
+    description: SITE_DESCRIPTION,
     url: SITE,
     images: [{ url: "/assets/bloop-logo.png", width: 1024, height: 1024, alt: "Bloop" }],
   },
   twitter: {
     card: "summary",
-    title: "Bloop · A little life at the top of your screen",
-    description: DESCRIPTION,
+    title: TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
 
@@ -46,7 +52,16 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js');" }}
         />
-        {children}
+        <a className="skip" href="#content">
+          Skip to content
+        </a>
+        <SiteNav />
+        <SiteFX />
+        <main id="content">
+          {children}
+          <FinalBand />
+        </main>
+        <SiteFooter />
       </body>
     </html>
   );

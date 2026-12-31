@@ -47,23 +47,30 @@ Store.
 
 ## Build the package
 
+The script already defaults to the reserved Partner Center identity for
+**Bloopy - Windows Dynamic Island** (Store ID `9P4CS1HW65DQ`):
+`Bloopy.Bloopy-WindowsDynamicIsland` / `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9` /
+`Bloopy` / display name `Bloopy - Windows Dynamic Island`, version `3.0.1.0`.
+
 ```powershell
 # from the project root, after .\build.cmd has produced release\Bloop.exe
-.\packaging\store\make-store-msix.ps1 `
-  -IdentityName "12345Publisher.Bloop" `
-  -Publisher "CN=1a2b3c4d-..." `
-  -PublisherDisplayName "Your Publisher Name"
+.\packaging\store\make-store-msix.ps1
+# if makeappx.exe is not on PATH or in Windows Kits:
+.\packaging\store\make-store-msix.ps1 -MakeAppx "C:\path\to\makeappx.exe"
 ```
 
-- Requires `makeappx.exe` from the Windows SDK. The script looks on `PATH` and
-  in `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere,
-  pass `-MakeAppx "C:\path\to\makeappx.exe"`.
+- Requires `makeappx.exe` from the Windows SDK (or the
+  `Microsoft.Windows.SDK.BuildTools` NuGet package; its `bin\10.0.*\x64\`
+  folder has a working `makeappx.exe`). The script looks on `PATH` and in
+  `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\`; if yours is elsewhere, pass
+  `-MakeAppx "C:\path\to\makeappx.exe"`.
 - `-Version 3.0.1.0` is the default. For every later submission, pass a higher
   version (for example `-Version 3.0.2.0`); the Store rejects a version that is
   not greater than the last published one.
-- `-DisplayName` defaults to `"Bloop"`. Pass the exact name reserved in Partner
-  Center (`-DisplayName "..."`); it is used for `Properties/DisplayName` and
-  both `VisualElements`/`StartupTask` display names.
+- Pass `-IdentityName`, `-Publisher`, `-PublisherDisplayName` or `-DisplayName`
+  only to override the reserved identity (for example for a different
+  reservation). `-DisplayName` is used for `Properties/DisplayName` and both
+  `VisualElements`/`StartupTask` display names.
 - The output `out\Bloop_<version>_x64.msix` is unsigned on purpose. Upload it
   as-is; the Store signs it during publishing.
 
@@ -112,12 +119,17 @@ Store.
 
 ## Status / what is not verified yet
 
-- `out\Bloop_3.0.1.0_x64.msix` has not been built yet. Run `make-store-msix.ps1`
-  with the real Windows SDK `makeappx.exe` and the reserved Partner Center
-  identity (Name `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
-  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Version 3.0.1.0) to produce it.
-  The package is unsigned on purpose and must **not be uploaded or described as
-  Store-available** until Partner Center certification passes.
+- `out\Bloop_3.0.1.0_x64.msix` is **built** (18.18 MB / 19,063,179 bytes,
+  SHA-256 `E1AA117375885FFD4EBD2810A4832D1023154689993E1E756203D3D0313D948E`)
+  with the reserved Partner Center identity: Name
+  `Bloopy.Bloopy-WindowsDynamicIsland`, Publisher
+  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, Publisher display name `Bloopy`,
+  Display name `Bloopy - Windows Dynamic Island`, Version 3.0.1.0, x64.
+  The package is unsigned on purpose. It has **not been uploaded or certified**
+  in Partner Center yet and must not be described as Store-available until
+  certification passes. If the package is rebuilt, update the size and SHA-256
+  in `listing.md` (the catalogue file list and manifest stay identical, but the
+  zip timestamps change the hash).
 - The packaged `StartupTask` code path in `src-tauri\src\integrations\startup.rs`
   (including launch-time reconciliation) is written but has only been
   exercised through its fallback (portable / local sparse builds use the

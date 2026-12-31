@@ -7,17 +7,23 @@ yet; the owner still needs to paste it into Partner Center and press Submit.
 
 | Field | Value |
 | --- | --- |
-| File | `packaging\store\out\Bloop_3.0.1.0_x64.msix` (build with `make-store-msix.ps1`, git-ignored) |
-| Size | Fill from the built MSIX output |
-| SHA-256 | Fill from the built MSIX output |
+| File | `packaging\store\out\Bloop_3.0.1.0_x64.msix` (built with `make-store-msix.ps1`, git-ignored) |
+| Size | 18.18 MB (19,063,179 bytes) |
+| SHA-256 | `E1AA117375885FFD4EBD2810A4832D1023154689993E1E756203D3D0313D948E` |
 | Identity Name | `Bloopy.Bloopy-WindowsDynamicIsland` |
 | Publisher | `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9` |
+| Publisher display name | `Bloopy` |
+| Package Family Name | `Bloopy.Bloopy-WindowsDynamicIsland_v7y9c8e86cm44` |
+| Store ID | `9P4CS1HW65DQ` |
 | Version | `3.0.1.0` |
 | Display name | `Bloopy - Windows Dynamic Island` |
 | Architecture | x64 |
 | Minimum Windows | Windows 10 2004 (10.0.19041.0) |
 
 The package is unsigned on purpose; the Store re-signs MSIX submissions.
+It contains `Bloop.exe` (release 3.0.1, SHA-256 `9fa0678c…d2ae`),
+`PresentMon-2.3.1-x64.exe`, `WebView2Loader.dll`, the three identity logo
+PNGs and the filled-in `AppxManifest.xml`.
 
 ## Listing fields
 
@@ -94,22 +100,19 @@ closest category Partner Center offers.
 - Synced lyrics with local cache and timing offset
 - Local-first: no account, no telemetry, no ads
 
-**Screenshots (1920×1080 PNG, in `store-assets/screenshots/`):**
+**Screenshots (1920×1080 PNG, in `store-assets/screenshots-v2/`):**
 
-1. `01-home.png` — Home
-2. `02-focus.png` — Focus
-3. `03-now-playing.png` — Now Playing
-4. `04-performance.png` — Performance
-5. `05-frame-times.png` — 1% lows and frame times
-6. `06-notifications.png` — Notifications
-7. `07-settings.png` — Settings
-8. `08-game-hud.png` — Game HUD settings
-9. `09-gaming-overlay.png` — Gaming overlay
-10. `10-privacy.png` — Privacy page
+1. `01-meet-bloopy.png` — Meet Bloopy. / Home island with clock, weather and eyes (`HOME ISLAND`)
+2. `02-performance.png` — Every vital, live. / Performance panel (`PERFORMANCE`)
+3. `03-game-hud.png` — A HUD that stays out of the way. / Game session performance panel with compact HUD pill (`GAME HUD`)
+4. `04-music.png` — Now playing, with synced lyrics. / Music panel (`NOW PLAYING`)
+5. `05-shelf-convert.png` — Drop a file. Convert, compress, transfer. / Shelf Files with convert menu open (`SHELF · CONVERT`)
+6. `06-shelf-compress.png` — One click. Size: gone. / Shelf Compress size popover (`SHELF · COMPRESS`)
 
-All screenshots use sample data and mock hardware readings; the Store listing
-caption should not present them as measured results. Upload the PNGs directly;
-keep the same order as the README gallery if captions are added.
+All screenshots use the real Bloop UI with sample data and mock hardware
+readings; the Store listing caption should not present them as measured
+results. Upload the PNGs directly in the order above. The older 10-shot set in
+`store-assets/screenshots/` is superseded and should not be uploaded.
 
 **Store logos:** `store-assets/logo/bloop-logo-1024.png` and the assets already
 packed inside the MSIX (`packaging/store/out/staging/Assets/`).

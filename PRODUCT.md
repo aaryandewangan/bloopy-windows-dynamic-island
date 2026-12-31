@@ -13,8 +13,8 @@ screen while working, listening to music, or gaming. They interact briefly:
 hover or click the island, read what matters, and get back to their task.
 
 Website visitors: Windows users who want a dynamic island for their desktop and
-are deciding whether Bloop is worth downloading. Primary action on the site:
-download the Windows build.
+are deciding whether Bloop is worth installing. Primary action on the site: get
+Bloop from the Microsoft Store (product ID `9P4CS1HW65DQ`).
 
 ## Product Purpose
 
@@ -24,9 +24,9 @@ notifications, privacy and performance status, and expands into a full control
 panel. Success is a calm, honest, glanceable surface with no accounts, ads or
 telemetry.
 
-The website exists to turn a Windows visitor into a download from a position of
-trust: show the real product, state only true capabilities, and make the
-download obvious.
+The website exists to turn a Windows visitor into a Microsoft Store install
+from a position of trust: show the real product, state only true capabilities,
+and make the Store badge the obvious next step.
 
 ## Positioning
 
@@ -43,9 +43,8 @@ pages: Home, Now Playing, Calendar, Focus, Performance, Notifications, Privacy
 and Settings. Home is the default landing page and the daily overview.
 
 The marketing website lives in `website/` (Next.js App Router) inside the same
-repository as the Tauri app. The public GitHub release and product truth are the
-proof assets. The site uses authored illustrations of Bloop, not screenshots
-(store screenshots stay in `store-assets/screenshots/` for the release/Store).
+repository as the Tauri app. The Microsoft Store listing and GitHub source are
+the proof assets. The site uses real captures of the Bloop UI (rendered from the app's own React components with sanitised sample data) in `website/public/assets/previews/`; Store screenshots stay in `store-assets/screenshots/` for the release/Store. All site download CTAs are official Microsoft Store badges: static light SVG in the hero and final band, animated `ms-store-badge` in the Download panel; the release slip keeps the portable ZIP SHA-256 for reference.
 
 ## Capabilities and Constraints
 
@@ -65,8 +64,9 @@ Website constraints:
 - Demo/preview data that is illustrative must be honest about being a preview;
   performance figures shown in the site preview are illustrative of the app UI,
   not measured claims.
-- Current public release: v3.0.0 (portable x64 ZIP, NSIS setup EXE and MSI;
-  Store kit prepared at 3.0.0.0). Privacy: camera/mic previews are local-only, audio
+- Current public release: v3.0.1 (Microsoft Store product `9P4CS1HW65DQ`, MSIX
+  3.0.1.0; portable x64 ZIP kept for checksum reference; Store kit in
+  `packaging/store/`). Privacy: camera/mic previews are local-only, audio
   visualizer stays in memory, notification text is never sent, snooze is
   in-app only.
 - Resolved (2026-12-24 user redesign): single editorial "Riso Daybook" page in
@@ -92,11 +92,13 @@ Build path recorded in `.impeccable/config.json`: code (image generation failed)
 
 - Working app with real feeds (GSMTC media, Open-Meteo weather, local notes,
   hardware counters, game detection, devices). Sample data in browser mock only.
-- Real release: https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases/tag/v3.0.0
-  with `Bloop-3.0.0-portable-x64.zip`, `Bloop_3.0.0_x64-setup.exe`,
-  `Bloop_3.0.0_x64-en-US.msi`, SHA256SUMS.
-- Store package manifest ready at `3.0.0.0`; MSIX not yet built/uploaded or
-  published in Microsoft Store.
+- Real releases: https://github.com/aaryandewangan/bloopy-windows-dynamic-island/releases
+  and Microsoft Store product `9P4CS1HW65DQ`
+  (https://apps.microsoft.com/detail/9P4CS1HW65DQ). Local v3.0.1 `release/`
+  holds the portable ZIP and SHA256SUMS; the Store MSIX is 3.0.1.0 (unsigned).
+- Store identity: name `Bloopy.Bloopy-WindowsDynamicIsland`, publisher
+  `CN=E5985F27-7CAE-4E6C-9009-845FC95022B9`, PFN
+  `Bloopy.Bloopy-WindowsDynamicIsland_v7y9c8e86cm44`.
 - No user testimonials, press coverage, measured benchmark claims, or pricing
   exist. Do not invent them.
 - Website preview mock data (city, song, notification names, frame-rate numbers)
@@ -109,7 +111,7 @@ Build path recorded in `.impeccable/config.json`: code (image generation failed)
 - Local and quiet: no accounts, ads or telemetry; nothing shouts for attention.
 - Character with restraint: Bloop is present and alive, but content leads.
 - For the website: the product is the hero. Show the real island doing real
-  things before describing it; the download is always one clear step away.
+  things before describing it; the Store badge is always one clear step away.
 
 ## Home page intent
 
